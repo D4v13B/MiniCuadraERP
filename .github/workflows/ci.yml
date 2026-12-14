@@ -19,8 +19,6 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U cuadra_owner -d cuadra" --health-interval 3s --health-retries 20
     env:
-      JWT_SECRET: ci-secret-at-least-32-characters-long!!
-      INTERNAL_SERVICE_TOKEN: ci-internal-token
       DB_HOST: localhost
       DB_PORT: 5433
     steps:
@@ -33,6 +31,8 @@ jobs:
         run: |
           echo "DB_OWNER_PASSWORD=$(openssl rand -hex 16)" >> $GITHUB_ENV
           echo "DB_APP_PASSWORD=$(openssl rand -hex 16)" >> $GITHUB_ENV
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> $GITHUB_ENV
+          echo "INTERNAL_SERVICE_TOKEN=$(openssl rand -hex 32)" >> $GITHUB_ENV
       - run: pnpm db:migrate && pnpm db:seed
       - run: pnpm typecheck
       - run: pnpm test
