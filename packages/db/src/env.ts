@@ -5,7 +5,11 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 config({ path: path.join(root, '.env'), quiet: true } as never);
 
-export const DATABASE_URL = process.env.DATABASE_URL ?? 'postgres://cuadra_app:cuadra_app@localhost:5433/cuadra';
-export const DATABASE_URL_OWNER =
-  process.env.DATABASE_URL_OWNER ?? 'postgres://cuadra_owner:cuadra_owner@localhost:5433/cuadra';
+function required(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`Falta ${name} (copie .env.example a .env)`);
+  return v;
+}
+export const DATABASE_URL = required('DATABASE_URL');
+export const DATABASE_URL_OWNER = required('DATABASE_URL_OWNER');
 export const REPO_ROOT = root;

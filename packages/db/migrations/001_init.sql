@@ -2,9 +2,10 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS vector;
 
+-- La contraseña se asigna desde el migrador (CUADRA_APP_PASSWORD), no se versiona aquí.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cuadra_app') THEN
-    CREATE ROLE cuadra_app LOGIN PASSWORD 'cuadra_app' NOSUPERUSER NOBYPASSRLS;
+    CREATE ROLE cuadra_app LOGIN NOSUPERUSER NOBYPASSRLS;
   END IF;
 END $$;
 
@@ -44,12 +45,14 @@ CREATE TABLE branches (
 CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id),
-  email text NOT NULL UNIQUE,
+  email text NOT NULL,
   name text NOT NULL,
   password_hash text,
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE UNIQUE INDEX users_email_lower_idx ON users (lower(email));
 
 CREATE TABLE user_company_roles (
   user_id uuid NOT NULL REFERENCES users(id),
@@ -199,24 +202,51 @@ CREATE TABLE journal_lines (
 CREATE INDEX ON journal_lines (entry_id);
 CREATE INDEX ON journal_lines (account_id);
 
--- BR-ACC-001: un asiento posteado debe cuadrar (defensa en la base de datos)
+-- BR-ACC-001/002: los asientos se crean en 'draft', se agregan líneas y luego se postean con UPDATE.
 CREATE OR REPLACE FUNCTION check_entry_balanced() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE d numeric; c numeric;
 BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.status = 'posted' THEN
+      RAISE EXCEPTION 'invalid_state: un asiento posteado no se puede eliminar' USING ERRCODE = 'P0002';
+    END IF;
+    RETURN OLD;
+  END IF;
+  IF TG_OP = 'INSERT' AND NEW.status = 'posted' THEN
+    RAISE EXCEPTION 'invalid_state: los asientos se crean como borrador y luego se postean' USING ERRCODE = 'P0002';
+  END IF;
+  IF TG_OP = 'UPDATE' AND OLD.status = 'posted' THEN
+    RAISE EXCEPTION 'invalid_state: asiento posteado es inmutable' USING ERRCODE = 'P0002';
+  END IF;
   IF NEW.status = 'posted' THEN
     SELECT coalesce(sum(debit),0), coalesce(sum(credit),0) INTO d, c FROM journal_lines WHERE entry_id = NEW.id;
     IF d <> c OR d = 0 THEN
       RAISE EXCEPTION 'unbalanced_entry: débitos % ≠ créditos %', d, c USING ERRCODE = 'P0001';
     END IF;
   END IF;
-  -- BR-ACC-002: inmutabilidad
-  IF TG_OP = 'UPDATE' AND OLD.status = 'posted' THEN
-    RAISE EXCEPTION 'invalid_state: asiento posteado es inmutable' USING ERRCODE = 'P0002';
-  END IF;
   RETURN NEW;
 END $$;
-CREATE TRIGGER journal_entries_balanced BEFORE INSERT OR UPDATE ON journal_entries
+CREATE TRIGGER journal_entries_balanced BEFORE INSERT OR UPDATE OR DELETE ON journal_entries
   FOR EACH ROW EXECUTE FUNCTION check_entry_balanced();
+
+-- Las líneas de un asiento posteado son inmutables
+CREATE OR REPLACE FUNCTION protect_posted_lines() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE st text;
+BEGIN
+  SELECT status INTO st FROM journal_entries WHERE id = coalesce(NEW.entry_id, OLD.entry_id);
+  IF st = 'posted' THEN
+    RAISE EXCEPTION 'invalid_state: las líneas de un asiento posteado son inmutables' USING ERRCODE = 'P0002';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.entry_id <> OLD.entry_id THEN
+    SELECT status INTO st FROM journal_entries WHERE id = OLD.entry_id;
+    IF st = 'posted' THEN
+      RAISE EXCEPTION 'invalid_state: las líneas de un asiento posteado son inmutables' USING ERRCODE = 'P0002';
+    END IF;
+  END IF;
+  RETURN coalesce(NEW, OLD);
+END $$;
+CREATE TRIGGER journal_lines_protect BEFORE INSERT OR UPDATE OR DELETE ON journal_lines
+  FOR EACH ROW EXECUTE FUNCTION protect_posted_lines();
 
 CREATE TABLE sales_orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

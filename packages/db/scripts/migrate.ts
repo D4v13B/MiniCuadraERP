@@ -11,7 +11,7 @@ export async function migrate(reset = false) {
   await client.connect();
   try {
     if (reset) {
-      await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO public;');
+      await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
       console.log('↺ esquema reiniciado');
     }
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz DEFAULT now())');
@@ -29,6 +29,9 @@ export async function migrate(reset = false) {
         throw new Error(`Migración ${file} falló: ${(e as Error).message}`);
       }
     }
+    // Contraseña del rol de aplicación desde el entorno (no versionada en SQL)
+    const appPwd = process.env.CUADRA_APP_PASSWORD;
+    if (appPwd) await client.query(`ALTER ROLE cuadra_app PASSWORD ${client.escapeLiteral(appPwd)}`);
   } finally {
     await client.end();
   }

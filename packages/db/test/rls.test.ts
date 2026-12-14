@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { closeDb, getDb, withTenantTx, SEED } from '../src/index.js';
 
+class Rollback extends Error {}
 const ctxA = { tenantId: SEED.tenant, companyId: SEED.companyA };
 
 afterAll(closeDb);
@@ -58,6 +59,40 @@ describe('Row Level Security (SPEC-04)', () => {
     await expect(
       withTenantTx(ctxA, (tx) => tx.execute(sql`UPDATE journal_entries SET description = 'hack' WHERE status = 'posted'`)),
     ).rejects.toThrow(/invalid_state/);
+  });
+
+  it('BR-ACC-001 camino feliz: borrador → líneas → posteo cuadrado', async () => {
+    const status = await withTenantTx(ctxA, async (tx) => {
+      const acc = await tx.execute(sql`SELECT id, code FROM accounts WHERE code IN ('1.1.01','3.1.01') ORDER BY code`);
+      const e = await tx.execute(sql`INSERT INTO journal_entries (tenant_id, company_id, date, description) VALUES (${SEED.tenant}, ${SEED.companyA}, current_date, 'ok') RETURNING id`);
+      const id = e.rows[0].id;
+      await tx.execute(sql`INSERT INTO journal_lines (tenant_id, company_id, entry_id, account_id, debit) VALUES (${SEED.tenant}, ${SEED.companyA}, ${id}, ${acc.rows[0].id}, 5)`);
+      await tx.execute(sql`INSERT INTO journal_lines (tenant_id, company_id, entry_id, account_id, credit) VALUES (${SEED.tenant}, ${SEED.companyA}, ${id}, ${acc.rows[1].id}, 5)`);
+      await tx.execute(sql`UPDATE journal_entries SET status = 'posted' WHERE id = ${id}`);
+      const r = await tx.execute(sql`SELECT status FROM journal_entries WHERE id = ${id}`);
+      throw new Rollback(r.rows[0].status as string); // revierte para no ensuciar el seed
+    }).catch((e) => (e instanceof Rollback ? e.message : Promise.reject(e)));
+    expect(status).toBe('posted');
+  });
+
+  it('BR-ACC-002 las líneas y asientos posteados no se pueden modificar ni borrar', async () => {
+    await expect(withTenantTx(ctxA, (tx) => tx.execute(sql`UPDATE journal_lines SET debit = debit + 1 WHERE debit > 0`))).rejects.toThrow(/invalid_state/);
+    await expect(withTenantTx(ctxA, (tx) => tx.execute(sql`DELETE FROM journal_lines`))).rejects.toThrow(/invalid_state/);
+    await expect(withTenantTx(ctxA, (tx) => tx.execute(sql`DELETE FROM journal_entries WHERE status = 'posted'`))).rejects.toThrow(/invalid_state/);
+  });
+
+  it('SPEC-04 las conversaciones IA solo las ve su dueño', async () => {
+    const users = await getDb().execute(sql`SELECT * FROM auth_find_user('admin@demo.pa')`);
+    const other = await getDb().execute(sql`SELECT * FROM auth_find_user('contador@demo.pa')`);
+    const owner = { ...ctxA, userId: users.rows[0].id as string };
+    const n = await withTenantTx(owner, async (tx) => {
+      await tx.execute(sql`INSERT INTO ai_conversations (tenant_id, company_id, user_id, title) VALUES (${SEED.tenant}, ${SEED.companyA}, ${owner.userId}, 'privada')`);
+      const mine = await tx.execute(sql`SELECT count(*)::int n FROM ai_conversations WHERE title = 'privada'`);
+      await tx.execute(sql`SELECT set_config('app.user_id', ${other.rows[0].id as string}, true)`);
+      const theirs = await tx.execute(sql`SELECT count(*)::int n FROM ai_conversations WHERE title = 'privada'`);
+      return [mine.rows[0].n, theirs.rows[0].n];
+    });
+    expect(n).toEqual([1, 0]);
   });
 
   it('auth_find_user funciona sin contexto (SECURITY DEFINER)', async () => {

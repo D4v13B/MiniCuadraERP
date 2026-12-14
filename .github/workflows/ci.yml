@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,6 +21,9 @@ jobs:
     env:
       JWT_SECRET: ci-secret-at-least-32-characters-long!!
       INTERNAL_SERVICE_TOKEN: ci-internal-token
+      DATABASE_URL_OWNER: ${{ format('postgres://cuadra_owner:{0}@localhost:5433/cuadra', 'cuadra_owner') }}
+      DATABASE_URL: ${{ format('postgres://cuadra_app:{0}@localhost:5433/cuadra', 'ci_app_pwd') }}
+      CUADRA_APP_PASSWORD: ci_app_pwd
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
