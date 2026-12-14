@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildServer } from './server.js';
 import { env } from './env.js';
@@ -48,6 +49,6 @@ export function createMcpApp() {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   createMcpApp().listen(env.port, () => console.log(`cuadra-mcp (Streamable HTTP) en http://localhost:${env.port}/mcp`));
 }

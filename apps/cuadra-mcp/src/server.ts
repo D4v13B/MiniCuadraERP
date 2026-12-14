@@ -17,27 +17,27 @@ interface ToolDef {
 export const TOOLS: Record<AiToolName, ToolDef> = {
   search_third_parties: {
     description: 'Busca clientes y proveedores por nombre o RUC.',
-    input: { q: z.string().optional().describe('Texto a buscar'), kind: z.enum(['customer', 'supplier']).optional(), limit: z.number().int().max(50).optional() },
+    input: { q: z.string().max(100).optional().describe('Texto a buscar'), kind: z.enum(['customer', 'supplier']).optional(), limit: z.number().int().min(1).max(50).optional() },
     run: (api, a) => api.get('/third-parties', a),
   },
   search_products: {
     description: 'Busca productos por nombre o SKU; incluye precio, ITBMS y existencias.',
-    input: { q: z.string().optional(), limit: z.number().int().max(50).optional() },
+    input: { q: z.string().max(100).optional(), limit: z.number().int().min(1).max(50).optional() },
     run: (api, a) => api.get('/products', a),
   },
   get_stock: {
     description: 'Existencias por bodega, con costo promedio y valor.',
-    input: { productId: uuid.optional(), q: z.string().optional() },
+    input: { productId: uuid.optional(), q: z.string().max(100).optional() },
     run: (api, a) => api.get('/inventory/stock', a),
   },
   list_invoices: {
     description: 'Lista facturas, opcionalmente filtradas por cliente o texto.',
-    input: { customerId: uuid.optional(), q: z.string().optional(), limit: z.number().int().max(50).optional() },
+    input: { customerId: uuid.optional(), q: z.string().max(100).optional(), limit: z.number().int().min(1).max(50).optional() },
     run: (api, a) => api.get('/invoices', a),
   },
   list_sales_orders: {
     description: 'Lista pedidos de venta por estado.',
-    input: { status: z.enum(['draft', 'confirmed', 'invoiced', 'cancelled']).optional(), q: z.string().optional() },
+    input: { status: z.enum(['draft', 'confirmed', 'invoiced', 'cancelled']).optional(), q: z.string().max(100).optional() },
     run: (api, a) => api.get('/sales/orders', a),
   },
   get_trial_balance: {
@@ -62,7 +62,7 @@ export const TOOLS: Record<AiToolName, ToolDef> = {
   },
   create_third_party: {
     description: 'Crea un cliente o proveedor. Requiere confirmación del usuario.',
-    input: { name: z.string().min(2), kind: z.enum(['customer', 'supplier', 'both']).default('customer'), taxId: z.string().optional(), email: z.string().email().optional(), phone: z.string().optional(), paymentTermsDays: z.number().int().min(0).max(365).optional() },
+    input: { name: z.string().min(2).max(200), kind: z.enum(['customer', 'supplier', 'both']).default('customer'), taxId: z.string().optional(), email: z.string().email().optional(), phone: z.string().optional(), paymentTermsDays: z.number().int().min(0).max(365).optional() },
     run: (api, a) => api.post('/third-parties', a),
   },
   create_sales_order: {
@@ -82,7 +82,7 @@ export const TOOLS: Record<AiToolName, ToolDef> = {
   },
   create_inventory_movement: {
     description: 'Registra una entrada, salida o ajuste de inventario. Requiere confirmación del usuario.',
-    input: { type: z.enum(['in', 'out', 'adjust']), warehouseId: uuid, productId: uuid, quantity: z.number(), unitCost: z.number().nonnegative().optional(), reference: z.string().optional() },
+    input: { type: z.enum(['in', 'out', 'adjust']), warehouseId: uuid, productId: uuid, quantity: z.number().finite().refine((v) => v !== 0, 'La cantidad no puede ser 0'), unitCost: z.number().nonnegative().optional(), reference: z.string().max(120).optional() },
     run: (api, a) => api.post('/inventory/movements', a),
   },
 };
@@ -92,7 +92,12 @@ export function toolResult(data: unknown) {
 }
 
 export function toolError(e: unknown) {
-  const body = e instanceof ApiError ? { status: e.status, code: (e.body as { code?: string })?.code, detail: (e.body as { detail?: string })?.detail } : { status: 500, code: 'tool_error', detail: String((e as Error)?.message ?? e) };
+  // Solo se devuelve al agente el error de negocio de la API; los errores de infraestructura no filtran detalles internos
+  const body =
+    e instanceof ApiError
+      ? { status: e.status, code: (e.body as { code?: string })?.code ?? 'api_error', detail: String((e.body as { detail?: string })?.detail ?? '').slice(0, 300) }
+      : { status: 502, code: 'upstream_unavailable', detail: 'La API de CuadraERP no respondió correctamente' };
+  if (!(e instanceof ApiError)) console.error('[cuadra-mcp] error de infraestructura', e);
   return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(body) }] };
 }
 

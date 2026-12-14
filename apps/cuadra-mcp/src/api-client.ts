@@ -29,9 +29,19 @@ export function createApiClient(creds: Credentials, baseUrl = env.apiBaseUrl, fe
     const qs = query
       ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString()
       : '';
-    const res = await fetchImpl(`${baseUrl}/api/v1${path}${qs === '?' ? '' : qs}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetchImpl(`${baseUrl}/api/v1${path}${qs === '?' ? '' : qs}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
+    let data: unknown = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      throw new Error(`Respuesta no JSON de la API (${res.status})`);
+    }
     if (!res.ok) throw new ApiError(res.status, data);
     return data as T;
   }
