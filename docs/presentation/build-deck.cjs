@@ -64,7 +64,7 @@ pres.addSection({ title: 'Problema y outcome' });
     txt(s, v, { x: 1.65, y: y + 0.06, w: 3.15, h: 0.6, fontSize: 11.5, color: C.background1, valign: 'middle' });
   });
   s.addImage({ path: IMG + 'crop-dashboard.png', x: 5.2, y: 0.55, w: 4.35, h: 2.58, objectName: 'Captura dashboard', altText: 'Tablero de CuadraERP con KPIs y ventas de 14 días' });
-  const stats = [['5', 'servicios'], ['146', 'pruebas'], ['11', 'PRs revisados']];
+  const stats = [['5', 'servicios'], ['151', 'pruebas'], ['12', 'PRs revisados']];
   stats.forEach(([n, l], i) => {
     const x = 5.2 + i * 1.48;
     txt(s, n, { x, y: 3.4, w: 1.35, h: 0.6, fontSize: 30, bold: true, color: C.accent2, align: 'left' });
@@ -74,7 +74,7 @@ pres.addSection({ title: 'Problema y outcome' });
   s.addNotes(
     '[≈35 s] Las PYMES con varias razones sociales trabajan con hojas de cálculo y sistemas que no se hablan: datos duplicados, cierres lentos y riesgo al cumplir NIIF. ' +
       'CuadraERP resuelve eso: en un solo lugar, el vendedor factura y en la misma transacción se descuenta el inventario y se genera el asiento contable, aislado por empresa con Row Level Security en PostgreSQL. ' +
-      'Encima hay un asistente de IA que consulta datos reales y propone acciones, pero con exactamente los mismos permisos del usuario. Son 5 servicios, 146 pruebas automatizadas y 11 pull requests revisados.',
+      'Encima hay un asistente de IA que consulta datos reales y propone acciones, pero con exactamente los mismos permisos del usuario. Son 5 servicios, 151 pruebas automatizadas y 12 pull requests revisados.',
   );
 }
 
@@ -162,7 +162,7 @@ pres.addSection({ title: 'Cómo se construyó' });
   txt(s, 'Entregables: specs 00–07 con matriz regla → AC · 10 issues + deuda · commits [agent:rol] · CHANGELOG · modelo de datos ER · CI en cada PR', {
     x: 0.45, y: 3.85, w: 5.05, h: 0.75, fontSize: 11, color: C.accent4,
   });
-  const stats = [['146', 'pruebas automatizadas (Vitest + CI)'], ['11', 'PRs, cada uno revisado por un agente'], ['7 / 10', 'PRs con cambios pedidos en la 1.ª revisión'], ['99', 'hallazgos de revisión']];
+  const stats = [['151', 'pruebas automatizadas (Vitest + CI)'], ['12', 'PRs, cada uno revisado por un agente'], ['7 / 10', 'PRs #11–#21 con cambios en la 1.ª revisión'], ['99', 'hallazgos de revisión en #11–#21']];
   stats.forEach(([n, l], i) => {
     const y = 1.85 + i * 0.8;
     txt(s, n, { x: 5.85, y, w: 1.45, h: 0.62, fontSize: 28, bold: true, color: i === 2 ? 'B45309' : C.accent1, valign: 'middle' });
@@ -171,7 +171,7 @@ pres.addSection({ title: 'Cómo se construyó' });
   s.addNotes(
     '[≈45 s] Trabajé con Spec Driven Development. Ninguna línea de código se escribió sin una spec: outcome, arquitectura, reglas de negocio con ID, API, modelo de datos y criterios de aceptación en Gherkin. ' +
       'Cada criterio tiene un test con su ID. Yo fui el director; definí seis agentes con rol. El de frontend trabajó en paralelo en un worktree aislado mientras otro hacía el MCP. ' +
-      'Lo más valioso fue el code-reviewer, un agente independiente que revisó cada uno de los 11 PRs: en 7 de los 10 primeros pidió cambios en la primera revisión, por ejemplo un asiento contable que se podía modificar después de postear, o un límite de tokens que se evadía cortando la conexión. ' +
+      'Lo más valioso fue el code-reviewer, un agente independiente que revisó cada uno de los 12 PRs: en 7 de los 10 primeros pidió cambios en la primera revisión, por ejemplo un asiento contable que se podía modificar después de postear, o un límite de tokens que se evadía cortando la conexión. ' +
       'Repositorio, issues, PRs, CHANGELOG y modelo de datos están en GitHub.',
   );
 }

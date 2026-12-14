@@ -21,6 +21,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - Guías de usuario VitePress por perfil y módulo (corpus del RAG).
 - Edición de pedidos en borrador (BR-SALES-006, AC-SALES-007): `PATCH /api/v1/sales/orders/:id` reemplaza líneas y recalcula totales en el servidor; botón **Editar** y ruta `/ventas/pedidos/:id/editar` en el frontend. Confirmados, facturados y cancelados siguen siendo de solo lectura (#23).
 
+### Changed
+- Presentación: cifras actualizadas a 151 pruebas y 12 PRs revisados (#25).
+
 ### Fixed
 - Las fechas con hora de Postgres (`2026-12-14 14:20:19.68664+00`) se mostraban sin formatear: `parseTs` normaliza offset y fracción (#23).
 - `parseTs` ya no confunde el día de una fecha pura (`2026-12-14`) con un offset; la auditoría de la edición de pedidos registra notas y detalle de líneas; test del 409 en pedidos facturados (revisión del PR #24).
