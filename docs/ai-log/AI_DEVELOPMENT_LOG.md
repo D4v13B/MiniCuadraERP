@@ -142,3 +142,21 @@ Al rebasar la rama del PR #19 sobre `main`, el agente empujó con el rebase a me
 2. Revisar visualmente `docs/presentation/CuadraERP.pptx` en PowerPoint.
 3. Opcional: marcar como falsos positivos las alertas históricas de GitGuardian (PR #12 y #18).
 4. Recomendado: hacer al menos un commit propio (sin prefijo de agente) que deje constancia de la revisión humana final.
+
+## Sesión 4 — 2026-12-14 · Feedback del humano tras probar la app
+
+### 4.1 Reporte del humano: «No puedo editar los pedidos»
+- Al ensayar la demo, el humano abrió un pedido (estaba **cancelado**) y no encontró cómo editarlo.
+- Análisis de la IA:
+  - El pedido cancelado no debe editarse (BR-SALES-001).
+  - **La edición no existía en ningún estado.** Las specs no la contemplaban, aunque el diálogo de confirmar decía «ya no podrá editarse». Fue un hueco de especificación que ni la IA ni el revisor detectaron en los PRs anteriores.
+  - Además apareció un bug visual: la fecha «Creado el …» se mostraba cruda porque `Date` no acepta el offset `+00` ni los microsegundos de Postgres.
+- Plan presentado en modo plan y **aprobado por el humano**.
+- Flujo SDD:
+  - BR-SALES-006 + AC-SALES-007 en las specs → issue #23 → rama `feat/sales-order-edit`.
+  - Test `AC-SALES-007`: recálculo, auditoría con before/after, 409 en confirmado/cancelado, 404 desde otra empresa.
+  - `PATCH` en la API y formulario compartido en la UI.
+  - Verificado con Playwright en el navegador.
+- Error de la IA en esta sesión: al ejecutar `prettier` sin config del repo se reformateó todo `SalesPages.tsx` (+668 líneas). Se detectó en el `git diff --stat`, se revirtió y se aplicaron solo los cambios necesarios.
+- Fuera de alcance (anotado en #13): tool MCP `update_sales_order`.
+

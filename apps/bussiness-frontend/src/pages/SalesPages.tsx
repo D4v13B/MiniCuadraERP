@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Ban, CheckCircle2, FileText, Mail, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, FileText, Mail, Pencil, Plus, Trash2 } from 'lucide-react';
 import { SalesOrderInput } from '@cuadra/shared';
 import { useAuth } from '../auth/AuthContext';
 import { api, qs } from '../lib/api';
@@ -104,7 +104,7 @@ export function OrdersPage() {
   );
 }
 
-/* ---------------------------- Pedido nuevo ---------------------------- */
+/* ---------------------- Pedido nuevo / edición (BR-SALES-006) ---------------------- */
 
 interface LineForm {
   key: number;
@@ -116,15 +116,49 @@ let lineSeq = 0;
 const emptyLine = (): LineForm => ({ key: ++lineSeq, productId: '', quantity: '1', unitPrice: '' });
 
 export function NewOrderPage() {
+  return <OrderForm />;
+}
+
+/** Edición: solo pedidos en borrador. Confirmados, facturados o cancelados son de solo lectura. */
+export function EditOrderPage() {
+  const { id = '' } = useParams();
+  const q = useApiQuery<SalesOrderDetail>(`/sales/orders/${id}`);
+  if (q.isPending) return <LoadingState />;
+  if (q.error || !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  if (q.data.status !== 'draft')
+    return (
+      <>
+        <PageHeader title="Editar pedido" />
+        <Card>
+          <div className="space-y-3 p-4 text-sm text-slate-600">
+            <p role="status">
+              Este pedido está <StatusBadge status={q.data.status} /> y no se puede editar. Solo los pedidos en borrador son editables.
+            </p>
+            <Link to={`/ventas/pedidos/${id}`} className="inline-flex items-center gap-1 text-brand-700 hover:underline">
+              <ArrowLeft className="size-4" aria-hidden /> Volver al pedido
+            </Link>
+          </div>
+        </Card>
+      </>
+    );
+  return <OrderForm key={q.data.id} order={q.data} />;
+}
+
+function OrderForm({ order }: { order?: SalesOrderDetail }) {
   const navigate = useNavigate();
   const toast = useToast();
   const customers = useApiQuery<List<ThirdParty>>('/third-parties?limit=200');
   const warehouses = useApiQuery<List<Warehouse>>('/warehouses');
   const products = useApiQuery<List<Product>>('/products?limit=200');
-  const [customerId, setCustomerId] = useState('');
-  const [warehouseId, setWarehouseId] = useState('');
-  const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<LineForm[]>([emptyLine()]);
+  const [customerId, setCustomerId] = useState(order?.customer_id ?? '');
+  const [warehouseId, setWarehouseId] = useState(order?.warehouse_id ?? '');
+  const [notes, setNotes] = useState(order?.notes ?? '');
+  // Al editar se precarga el precio guardado; al enviar solo viaja si difiere del precio de lista.
+  const [lines, setLines] = useState<LineForm[]>(() =>
+    order?.lines.length
+      ? order.lines.map((l) => ({ key: ++lineSeq, productId: l.product_id, quantity: String(l.qty), unitPrice: String(toNumber(l.unit_price)) }))
+      : [emptyLine()],
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const productMap = useMemo(() => new Map((products.data?.data ?? []).map((p) => [p.id, p])), [products.data]);
@@ -135,10 +169,10 @@ export function NewOrderPage() {
   const totals = calcOrderTotals(lines.map((l) => ({ quantity: Number(l.quantity), unitPrice: priceOf(l), taxRate: productMap.get(l.productId)?.taxRate ?? 0 })));
 
   const create = useApiMutation(
-    (body: unknown) => api.post<SalesOrderDetail>('/sales/orders', body),
+    (body: unknown) => (order ? api.patch<SalesOrderDetail>(`/sales/orders/${order.id}`, body) : api.post<SalesOrderDetail>('/sales/orders', body)),
     [...INVALIDATES.orders],
     (r) => {
-      toast.success(`Pedido creado por ${formatMoney(r.total)}`);
+      toast.success(order ? `Pedido actualizado: ${formatMoney(r.total)}` : `Pedido creado por ${formatMoney(r.total)}`);
       navigate(`/ventas/pedidos/${r.id}`);
     },
   );
@@ -172,7 +206,10 @@ export function NewOrderPage() {
 
   return (
     <>
-      <PageHeader title="Nuevo pedido" subtitle="Los totales se calculan como vista previa; la API confirma los montos al guardar." />
+      <PageHeader
+        title={order ? `Editar pedido de ${order.customer_name}` : 'Nuevo pedido'}
+        subtitle={order ? 'Al guardar se reemplazan las líneas y la API recalcula los totales.' : 'Los totales se calculan como vista previa; la API confirma los montos al guardar.'}
+      />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <Card>
           <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
@@ -320,9 +357,9 @@ export function NewOrderPage() {
         <InlineError error={create.error} />
         <div className="flex gap-2">
           <Button type="submit" variant="primary" loading={create.isPending}>
-            Guardar pedido
+            {order ? 'Guardar cambios' : 'Guardar pedido'}
           </Button>
-          <Button onClick={() => navigate('/ventas/pedidos')}>Cancelar</Button>
+          <Button onClick={() => navigate(order ? `/ventas/pedidos/${order.id}` : '/ventas/pedidos')}>Cancelar</Button>
         </div>
       </form>
     </>
@@ -403,17 +440,30 @@ export function OrderDetailPage() {
             )}
           </span>
         }
-        actions={actions.map((a) => (
-          <Button
-            key={a}
-            variant={a === 'cancel' ? 'secondary' : 'primary'}
-            onClick={() => setPending(a)}
-            icon={a === 'confirm' ? <CheckCircle2 className="size-4" aria-hidden /> : a === 'invoice' ? <FileText className="size-4" aria-hidden /> : <Ban className="size-4" aria-hidden />}
-          >
-            {a === 'confirm' ? 'Confirmar' : a === 'invoice' ? 'Facturar' : 'Cancelar'}
-          </Button>
-        ))}
+        actions={
+          <>
+            {order.status === 'draft' && canWrite && (
+              <Link
+                to={`/ventas/pedidos/${order.id}/editar`}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50"
+              >
+                <Pencil className="size-4" aria-hidden /> Editar
+              </Link>
+            )}
+            {actions.map((a) => (
+              <Button
+                key={a}
+                variant={a === 'cancel' ? 'secondary' : 'primary'}
+                onClick={() => setPending(a)}
+                icon={a === 'confirm' ? <CheckCircle2 className="size-4" aria-hidden /> : a === 'invoice' ? <FileText className="size-4" aria-hidden /> : <Ban className="size-4" aria-hidden />}
+              >
+                {a === 'confirm' ? 'Confirmar' : a === 'invoice' ? 'Facturar' : 'Cancelar'}
+              </Button>
+            ))}
+          </>
+        }
       />
+      {order.status !== 'draft' && canWrite && <p className="mb-3 text-sm text-slate-500">Los pedidos confirmados, facturados o cancelados no se pueden editar.</p>}
       <Card>
         <TableWrap>
           <table className="table-erp">

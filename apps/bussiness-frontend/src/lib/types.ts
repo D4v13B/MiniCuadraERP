@@ -112,6 +112,7 @@ export interface SalesOrder {
   invoice_number: string | number | null;
 }
 export interface SalesOrderLine {
+  product_id: string;
   product_name: string;
   sku: string;
   qty: number;
@@ -121,6 +122,8 @@ export interface SalesOrderLine {
   tax_rate?: number | string;
 }
 export interface SalesOrderDetail extends SalesOrder {
+  customer_id: string;
+  warehouse_id: string;
   notes?: string | null;
   lines: SalesOrderLine[];
 }
