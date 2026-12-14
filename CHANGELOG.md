@@ -19,3 +19,5 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - SSO OIDC (Authorization Code + PKCE) con Keycloak de desarrollo (`docker compose --profile sso up`, `scripts/keycloak-setup.sh`).
 - `bussiness-frontend`: login local y SSO, selector de empresa, menú por permisos y módulos, dashboard, terceros, productos, inventario, ventas y facturas, contabilidad, reportes, administración (API keys, auditoría) y panel del asistente IA con streaming, citas y acciones confirmables.
 - Guías de usuario VitePress por perfil y módulo (corpus del RAG).
+### Fixed
+- Prompt de sistema del asistente verificado con OpenAI real: las escrituras generan la tarjeta de confirmación, no se sustituyen reportes sin permiso y las búsquedas usan palabras clave.
