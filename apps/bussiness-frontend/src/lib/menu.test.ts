@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS, ROLE_PERMISSIONS } from '@cuadra/shared';
-import { MENU, filterMenu, hasPermission } from './menu';
+import { FORECAST_PERMISSIONS, MENU, filterMenu, hasPermission } from './menu';
 
 const ALL_MODULES = ['sales', 'inventory', 'accounting'];
 const keys = (sections: ReturnType<typeof filterMenu>) => sections.flatMap((s) => s.items.map((i) => i.key));
@@ -36,13 +36,13 @@ describe('filterMenu', () => {
   });
 
   it('operador: solo tablero, productos e inventario (con registro de movimientos)', () => {
-    expect(keys(filterMenu(ROLE_PERMISSIONS.operador, ALL_MODULES))).toEqual(['dashboard', 'products', 'stock', 'kardex', 'movement', 'valuation']);
+    expect(keys(filterMenu(ROLE_PERMISSIONS.operador, ALL_MODULES))).toEqual(['dashboard', 'products', 'stock', 'kardex', 'movement', 'valuation', 'forecast']);
   });
 
   it('cada opción mostrada exige un permiso que el rol tiene', () => {
     for (const [role, perms] of Object.entries(ROLE_PERMISSIONS)) {
       for (const s of filterMenu(perms, ALL_MODULES))
-        for (const i of s.items) if (!i.comingSoon) expect(hasPermission(perms, i.permission), `${role} → ${i.key}`).toBe(true);
+        for (const i of s.items) if (!i.comingSoon) expect(hasPermission(perms, i.permission) && hasPermission(perms, i.anyPermission), `${role} → ${i.key}`).toBe(true);
     }
   });
 
@@ -72,5 +72,9 @@ describe('hasPermission', () => {
   });
   it('con lista ausente no concede nada', () => {
     expect(hasPermission(undefined, 'ai:use')).toBe(false);
+  });
+  it('con varios permisos basta con tener uno (Predicciones)', () => {
+    expect(hasPermission(['inventory:read'], FORECAST_PERMISSIONS)).toBe(true);
+    expect(hasPermission(['ai:use', 'dashboard:read'], FORECAST_PERMISSIONS)).toBe(false);
   });
 });

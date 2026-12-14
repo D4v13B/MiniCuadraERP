@@ -74,6 +74,14 @@ export const DateRangeQuery = z.object({
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
+/** SPEC-08 / BR-FC-001: horizonte 30, 60 o 90 días (por defecto 30); otro valor → 400 validation_error. */
+export const ForecastQuery = z.object({
+  horizon: z
+    .preprocess((v) => (typeof v === 'number' ? String(v) : v), z.enum(['30', '60', '90']).default('30'))
+    .transform((v) => Number(v) as 30 | 60 | 90),
+  productId: z.string().uuid().optional(),
+});
+
 export const ApiKeyInput = z.object({
   name: z.string().trim().min(2).max(80),
   permissions: z.array(z.string()).min(1),

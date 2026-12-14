@@ -91,7 +91,8 @@ export function RequireAuth() {
  * Oculta una pantalla si el usuario no tiene el permiso (solo reflejo en UI; la API
  * vuelve a validar y respondería 403).
  */
-export function RequirePermission({ permission, children }: { permission: string; children: ReactNode }) {
+/** `permission` puede ser una lista: basta con tener uno de ellos. */
+export function RequirePermission({ permission, children }: { permission: string | readonly string[]; children: ReactNode }) {
   const { me } = useAuth();
   if (!hasPermission(me?.permissions, permission))
     return (

@@ -11,6 +11,8 @@ export interface MenuItem {
   to: string;
   /** Permiso requerido para mostrar la opción. */
   permission?: Permission;
+  /** Alternativa a `permission`: basta con tener uno de estos permisos. */
+  anyPermission?: readonly Permission[];
   /** Módulo del plan requerido (sales, inventory, accounting…). */
   module?: ModuleKey;
   icon: IconName;
@@ -45,6 +47,12 @@ export type IconName =
   | 'key'
   | 'shield'
   | 'sparkles';
+
+/**
+ * Predicciones (SPEC-08, BR-FC-004): cada pestaña tiene su permiso (ventas `reports:sales`,
+ * quiebre `inventory:read`, cobranza `reports:read`). La página se muestra con cualquiera de ellos.
+ */
+export const FORECAST_PERMISSIONS = ['reports:sales', 'inventory:read', 'reports:read'] as const satisfies readonly Permission[];
 
 export const MENU: MenuSection[] = [
   {
@@ -98,6 +106,7 @@ export const MENU: MenuSection[] = [
       { key: 'balance-sheet', label: 'Estado de situación', to: '/reportes/estado-situacion', permission: 'reports:read', icon: 'pie' },
       { key: 'aging', label: 'Cartera por edades', to: '/reportes/cartera', permission: 'reports:read', icon: 'clock' },
       { key: 'sales-summary', label: 'Resumen de ventas', to: '/reportes/ventas', permission: 'reports:sales', icon: 'chart' },
+      { key: 'forecast', label: 'Predicciones', to: '/reportes/predicciones', anyPermission: FORECAST_PERMISSIONS, icon: 'trending' },
     ],
   },
   {
@@ -116,8 +125,9 @@ export const OPTIONAL_MODULE_LABELS: Record<string, string> = {
   cooperative: 'Cooperativa',
 };
 
-export function hasPermission(permissions: readonly string[] | undefined, p: string | undefined): boolean {
+export function hasPermission(permissions: readonly string[] | undefined, p: string | readonly string[] | undefined): boolean {
   if (!p) return true;
+  if (typeof p !== 'string') return p.some((x) => !!permissions?.includes(x));
   return !!permissions?.includes(p);
 }
 
@@ -129,7 +139,7 @@ export function filterMenu(permissions: readonly string[], modules: readonly str
   const out = menu
     .map((s) => ({
       ...s,
-      items: s.items.filter((i) => hasPermission(permissions, i.permission) && (!i.module || modules.includes(i.module))),
+      items: s.items.filter((i) => hasPermission(permissions, i.permission) && hasPermission(permissions, i.anyPermission) && (!i.module || modules.includes(i.module))),
     }))
     .filter((s) => s.items.length > 0);
 

@@ -60,6 +60,22 @@ export const TOOLS: Record<AiToolName, ToolDef> = {
     input: {},
     run: (api) => api.get('/dashboard/kpis'),
   },
+  get_sales_forecast: {
+    description:
+      'Proyección de ventas (monto) o de demanda de un producto (unidades) para 30, 60 o 90 días, con banda de confianza del 80 % (low/high). Es una estimación, no un dato real.',
+    input: { horizon: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional().describe('Días a proyectar (30 por defecto)'), productId: uuid.optional().describe('Producto; sin él se proyecta el monto total de ventas') },
+    run: (api, a) => api.get('/reports/forecast/sales', a),
+  },
+  get_stockout_forecast: {
+    description: 'Riesgo de quiebre de stock por producto: consumo diario, días de cobertura, fecha estimada de quiebre, cantidad sugerida a reponer y estado (critical/warning/ok).',
+    input: {},
+    run: (api) => api.get('/reports/forecast/stockout'),
+  },
+  get_cashflow_forecast: {
+    description: 'Cobranza esperada de facturas pendientes por semana (8 semanas), más allá y vencidas por tramo, ponderada por probabilidad de cobro. Es un estimado: no hay registro de pagos.',
+    input: {},
+    run: (api) => api.get('/reports/forecast/cashflow'),
+  },
   create_third_party: {
     description: 'Crea un cliente o proveedor. Requiere confirmación del usuario.',
     input: { name: z.string().min(2).max(200), kind: z.enum(['customer', 'supplier', 'both']).default('customer'), taxId: z.string().optional(), email: z.string().email().optional(), phone: z.string().optional(), paymentTermsDays: z.number().int().min(0).max(365).optional() },

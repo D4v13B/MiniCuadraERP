@@ -46,10 +46,10 @@ afterAll(async () => {
 });
 
 describe('cuadra-mcp (SPEC-06)', () => {
-  it('lista las 14 tools con anotaciones de solo lectura / destructiva', async () => {
+  it('lista las 17 tools con anotaciones de solo lectura / destructiva', async () => {
     const c = await client({ Authorization: `Bearer ${await token('admin@demo.pa')}` });
     const { tools } = await c.listTools();
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(17);
     const inv = tools.find((t) => t.name === 'invoice_sales_order')!;
     expect(inv.annotations?.destructiveHint).toBe(true);
     expect(tools.find((t) => t.name === 'get_stock')!.annotations?.readOnlyHint).toBe(true);
@@ -88,6 +88,27 @@ describe('cuadra-mcp (SPEC-06)', () => {
     expect(ids(viaKey)).toEqual(ids(viaJwt));
     expect(ids(viaMcp)).toEqual(ids(viaJwt));
     expect(viaMcp.total).toBe(viaJwt.total);
+  });
+
+  it('AC-FC-004 las tools de predicción devuelven lo mismo que su endpoint con el mismo token', async () => {
+    const jwt = await token('admin@demo.pa');
+    const c = await client({ Authorization: `Bearer ${jwt}` });
+    for (const [name, path, args] of [
+      ['get_sales_forecast', '/reports/forecast/sales?horizon=60', { horizon: 60 }],
+      ['get_stockout_forecast', '/reports/forecast/stockout', {}],
+      ['get_cashflow_forecast', '/reports/forecast/cashflow', {}],
+    ] as const) {
+      const viaApi = await fetch(`${apiUrl}/api/v1${path}`, { headers: { Authorization: `Bearer ${jwt}` } }).then((r) => r.json());
+      const r = await c.callTool({ name, arguments: args });
+      expect(r.isError).toBeFalsy();
+      expect(parse(r as never)).toEqual(viaApi);
+    }
+    const op = await client({ Authorization: `Bearer ${await token('operador@demo.pa')}` });
+    const denied = await op.callTool({ name: 'get_sales_forecast', arguments: {} });
+    expect(denied.isError).toBe(true);
+    expect(parse(denied as never)).toMatchObject({ status: 403, code: 'forbidden' });
+    await op.close();
+    await c.close();
   });
 
   it('las escrituras vía MCP se auditan con canal "mcp"', async () => {

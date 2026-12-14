@@ -14,6 +14,7 @@ import { inventoryRouter } from './modules/inventory.js';
 import { salesRouter } from './modules/sales.js';
 import { accountingRouter } from './modules/accounting.js';
 import { dashboardRouter } from './modules/dashboard.js';
+import { forecastRouter } from './modules/forecast.js';
 
 export function createApp() {
   const app = express();
@@ -28,7 +29,7 @@ export function createApp() {
 
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/auth', oidcRouter);
-  for (const r of [thirdPartiesRouter, productsRouter, adminRouter, inventoryRouter, salesRouter, accountingRouter, dashboardRouter]) app.use('/api/v1', r);
+  for (const r of [thirdPartiesRouter, productsRouter, adminRouter, inventoryRouter, salesRouter, accountingRouter, dashboardRouter, forecastRouter]) app.use('/api/v1', r);
 
   let spec: unknown;
   app.get('/api/v1/openapi.json', (_req, res) => {
