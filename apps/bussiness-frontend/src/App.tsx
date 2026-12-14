@@ -11,9 +11,11 @@ import { KardexPage, MovementPage, StockPage, ValuationPage } from './pages/Inve
 import { EditOrderPage, InvoiceDetailPage, InvoicesPage, NewOrderPage, OrderDetailPage, OrdersPage } from './pages/SalesPages';
 import { AccountsPage, JournalEntryPage, JournalPage, NewJournalEntryPage, PeriodsPage } from './pages/AccountingPages';
 import { AgingPage, BalanceSheetPage, IncomeStatementPage, SalesSummaryPage, TrialBalancePage } from './pages/ReportsPages';
+import { ForecastPage } from './pages/ForecastPage';
+import { FORECAST_PERMISSIONS } from './lib/menu';
 import { ApiKeysPage, AuditPage, ComingSoonPage, NotFoundPage } from './pages/AdminPages';
 
-const guard = (permission: Permission, el: ReactNode) => <RequirePermission permission={permission}>{el}</RequirePermission>;
+const guard = (permission: Permission | readonly Permission[], el: ReactNode) => <RequirePermission permission={permission}>{el}</RequirePermission>;
 
 export function App() {
   return (
@@ -48,6 +50,7 @@ export function App() {
         <Route path="reportes/estado-situacion" element={guard('reports:read', <BalanceSheetPage />)} />
         <Route path="reportes/cartera" element={guard('reports:read', <AgingPage />)} />
         <Route path="reportes/ventas" element={guard('reports:sales', <SalesSummaryPage />)} />
+        <Route path="reportes/predicciones" element={guard(FORECAST_PERMISSIONS, <ForecastPage />)} />
 
         <Route path="admin/api-keys" element={guard('admin:api_keys', <ApiKeysPage />)} />
         <Route path="admin/auditoria" element={guard('audit:read', <AuditPage />)} />

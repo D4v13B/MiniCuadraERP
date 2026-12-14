@@ -7,6 +7,7 @@ import { formatDate, formatMoney, formatNumber, formatPercent, toNumber } from '
 import type { Kpis } from '../lib/types';
 import { Badge, Card, EmptyState, ErrorState, LoadingState, PageHeader, TableWrap, cx } from '../components/ui';
 import { useAuth } from '../auth/AuthContext';
+import { ForecastAlertsCard } from './ForecastPage';
 
 function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: ReactNode; tone?: 'warn' }) {
   return (
@@ -114,6 +115,8 @@ function DashboardBody({ k, canInvoices }: { k: Kpis; canInvoices: boolean }) {
           )}
         </Card>
       </div>
+
+      <ForecastAlertsCard />
 
       <Card title="Facturas recientes" actions={canInvoices ? <Link to="/ventas/facturas" className="text-xs font-medium text-brand-700 hover:underline">Ver todas</Link> : undefined}>
         {k.recentInvoices.length === 0 ? (
