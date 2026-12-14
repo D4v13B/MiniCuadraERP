@@ -3,8 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "cuadra-mcp": "./src/stdio.ts" },
-  "exports": { "./client": "./src/api-client.ts" },
+  "bin": {
+    "cuadra-mcp": "./src/stdio.ts"
+  },
+  "exports": {
+    "./client": "./src/api-client.ts",
+    "./http": "./src/http.ts"
+  },
   "scripts": {
     "dev": "tsx watch src/http.ts",
     "start": "tsx src/http.ts",
