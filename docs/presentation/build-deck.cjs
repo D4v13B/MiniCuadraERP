@@ -162,7 +162,7 @@ pres.addSection({ title: 'Cómo se construyó' });
   txt(s, 'Entregables: specs 00–07 con matriz regla → AC · 10 issues + deuda · commits [agent:rol] · CHANGELOG · modelo de datos ER · CI en cada PR', {
     x: 0.45, y: 3.85, w: 5.05, h: 0.75, fontSize: 11, color: C.accent4,
   });
-  const stats = [['146', 'pruebas automatizadas (Vitest + CI)'], ['11', 'PRs, todos revisados por un agente'], ['7 / 10', 'PRs con cambios pedidos en la 1.ª revisión'], ['98', 'hallazgos de revisión']];
+  const stats = [['146', 'pruebas automatizadas (Vitest + CI)'], ['11', 'PRs, cada uno revisado por un agente'], ['7 / 10', 'PRs con cambios pedidos en la 1.ª revisión'], ['99', 'hallazgos de revisión']];
   stats.forEach(([n, l], i) => {
     const y = 1.85 + i * 0.8;
     txt(s, n, { x: 5.85, y, w: 1.45, h: 0.62, fontSize: 28, bold: true, color: i === 2 ? 'B45309' : C.accent1, valign: 'middle' });
@@ -171,7 +171,7 @@ pres.addSection({ title: 'Cómo se construyó' });
   s.addNotes(
     '[≈45 s] Trabajé con Spec Driven Development. Ninguna línea de código se escribió sin una spec: outcome, arquitectura, reglas de negocio con ID, API, modelo de datos y criterios de aceptación en Gherkin. ' +
       'Cada criterio tiene un test con su ID. Yo fui el director; definí seis agentes con rol. El de frontend trabajó en paralelo en un worktree aislado mientras otro hacía el MCP. ' +
-      'Lo más valioso fue el code-reviewer, un agente independiente que revisó los 11 PRs: en 7 de 10 pidió cambios en la primera revisión, por ejemplo un asiento contable que se podía modificar después de postear, o un límite de tokens que se evadía cortando la conexión. ' +
+      'Lo más valioso fue el code-reviewer, un agente independiente que revisó cada uno de los 11 PRs: en 7 de los 10 primeros pidió cambios en la primera revisión, por ejemplo un asiento contable que se podía modificar después de postear, o un límite de tokens que se evadía cortando la conexión. ' +
       'Repositorio, issues, PRs, CHANGELOG y modelo de datos están en GitHub.',
   );
 }

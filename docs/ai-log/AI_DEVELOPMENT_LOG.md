@@ -75,7 +75,7 @@ Cada PR siguió el flujo de la skill `sdd-workflow`. El agente `code-reviewer` (
 | #18 SSO OIDC | backend-dev, qa-tester | ❌ REQUEST_CHANGES | 11 | Login CSRF (state no ligado al navegador) y Map sin tope | ✅ APPROVE |
 | #19 Guías (corpus RAG) | spec-writer | ❌ REQUEST_CHANGES | 9 | Inexactitudes que harían responder mal al RAG (duración de sesión, canal MCP) | ✅ APPROVE |
 | #20 Frontend | frontend-dev, qa-tester | ✅ APPROVE | 8 | El PR no tenía CI (conflicto con main); el refresh fallido por la red cerraba la sesión | — |
-| #21 Prompt de sistema | ai-engineer | ✅ APPROVE | 5 | Pedir datos faltantes en lugar de inventarlos | — |
+| #21 Prompt de sistema | ai-engineer | ✅ APPROVE | 6 | Pedir datos faltantes en lugar de inventarlos | — |
 
 Los hallazgos de baja severidad que no se corrigieron quedaron registrados en el issue **#13 (deuda técnica)**.
 
@@ -93,7 +93,7 @@ Se registran porque muestran por qué la revisión independiente y la CI son nec
 - La `OPENAI_API_KEY` entregada por el humano nunca entró al repositorio (`.env` está en `.gitignore`). **Pendiente del humano: rotarla después de la presentación.**
 
 ### 2.3 Multiagente en paralelo
-- El frontend (#20) lo construyó el subagente `frontend-dev` en un **worktree aislado** mientras el orquestador principal hacía el MCP, la IA y el OIDC: unos 22 minutos y 130 acciones, 54 pruebas, verificación manual en el navegador y un reporte con sus desviaciones (tokens en localStorage, `invoice_id` ausente).
+- El frontend (#20) lo construyó el subagente `frontend-dev` en un **worktree aislado** mientras el orquestador principal hacía el MCP, la IA y el OIDC: unos 22 minutos y 130 acciones según el reporte del propio subagente, 54 pruebas, verificación manual en el navegador y un reporte con sus desviaciones (tokens en localStorage, `invoice_id` ausente).
 - Su rama arrastraba commits previos a los merges squash. El orquestador la reconstruyó sobre `main` con `cherry-pick` de sus 9 commits.
 - A mitad de la sesión se alcanzó el límite de uso del plan: el revisor del PR #15 se interrumpió y se **reanudó** desde su transcript al restablecerse el límite.
 
@@ -106,9 +106,9 @@ Se registran porque muestran por qué la revisión independiente y la CI son nec
 | Métrica | Valor |
 |---|---|
 | Issues | 10 de specs/tareas + 1 de deuda técnica (#13) |
-| PRs | 11 (#11, #12 y #14 a #21; todos con revisión del agente `code-reviewer`) |
-| PRs con REQUEST_CHANGES en la 1.ª revisión | 7 de 10 código/docs revisados tras la spec (más #11, aprobado con 12 hallazgos) |
-| Hallazgos de revisión | 98 (12 + 13 + 13 + 9 + 7 + 11 + 11 + 9 + 8 + 5) |
+| PRs | 11: #11, #12 y #14 a #22 (el #13 es un issue). Todos revisados por `code-reviewer`; el #22 es el de este cierre |
+| PRs con REQUEST_CHANGES en la 1.ª revisión | 7 de los 10 PRs #11 a #21 |
+| Hallazgos de revisión (#11 a #21) | 99 (12 + 13 + 13 + 9 + 7 + 11 + 11 + 9 + 8 + 6) |
 | Pruebas automatizadas | 146 (shared 8 · db 11 · api 48 · mcp 12 · ia 12 · frontend 55), 2 corridas completas seguidas en verde |
 | Decisiones humanas | Alcance, proveedor LLM, ORM, repo, visibilidad, política de merge; **1 plan rechazado** |
 
