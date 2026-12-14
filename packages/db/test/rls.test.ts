@@ -86,12 +86,13 @@ describe('Row Level Security (SPEC-04)', () => {
     const other = await getDb().execute(sql`SELECT * FROM auth_find_user('contador@demo.pa')`);
     const owner = { ...ctxA, userId: users.rows[0].id as string };
     const n = await withTenantTx(owner, async (tx) => {
+      // Todo se revierte al final para que la prueba sea idempotente
       await tx.execute(sql`INSERT INTO ai_conversations (tenant_id, company_id, user_id, title) VALUES (${SEED.tenant}, ${SEED.companyA}, ${owner.userId}, 'privada')`);
       const mine = await tx.execute(sql`SELECT count(*)::int n FROM ai_conversations WHERE title = 'privada'`);
       await tx.execute(sql`SELECT set_config('app.user_id', ${other.rows[0].id as string}, true)`);
       const theirs = await tx.execute(sql`SELECT count(*)::int n FROM ai_conversations WHERE title = 'privada'`);
-      return [mine.rows[0].n, theirs.rows[0].n];
-    });
+      throw new Rollback(JSON.stringify([mine.rows[0].n, theirs.rows[0].n]));
+    }).catch((e) => (e instanceof Rollback ? JSON.parse(e.message) : Promise.reject(e)));
     expect(n).toEqual([1, 0]);
   });
 
