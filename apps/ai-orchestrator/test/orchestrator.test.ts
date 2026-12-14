@@ -150,4 +150,23 @@ describe('ai-orchestrator (SPEC-06)', () => {
     expect(statuses).toContain(429);
     expect(statuses.slice(0, 6).every((s) => s === 200)).toBe(true);
   });
+
+  it('F3 argumentos inválidos (nombre de 1 carácter) no generan acción pendiente', async () => {
+    const r = await chat(await token('vendedor@demo.pa'), 'Crea el cliente x');
+    expect(r.events.some((e) => e.event === 'tool_proposed')).toBe(false);
+  });
+
+  it('F1 límite diario de tokens por tenant → 429', async () => {
+    const c = new pg.Client({ connectionString: DATABASE_URL_OWNER });
+    await c.connect();
+    const prev = await c.query('SELECT tokens FROM ai_usage WHERE tenant_id = $1 AND day = current_date', [SEED.tenant]);
+    await c.query(`INSERT INTO ai_usage (tenant_id, day, tokens) VALUES ($1, current_date, 10000000) ON CONFLICT (tenant_id, day) DO UPDATE SET tokens = 10000000`, [SEED.tenant]);
+    try {
+      const r = await chat(await token('admin@demo.pa'), 'hola');
+      expect(r.status).toBe(429);
+    } finally {
+      await c.query('UPDATE ai_usage SET tokens = $2 WHERE tenant_id = $1 AND day = current_date', [SEED.tenant, prev.rows[0]?.tokens ?? 0]);
+      await c.end();
+    }
+  });
 });
