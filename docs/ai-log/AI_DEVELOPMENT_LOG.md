@@ -55,3 +55,57 @@ Registro de cómo se usó IA generativa para construir el proyecto. Cada entrada
 - **Producido**: `docs/specs/00`–`07` (outcome, arquitectura con 7 ADR, 30+ reglas `BR-*`, contrato REST/SSE, modelo de datos con ER Mermaid y patrón RLS, 20 criterios Gherkin `AC-*`, spec de IA/MCP/RAG y seguridad).
 - **Decisión de alcance tomada por la IA y documentada**: SAML queda fuera del MVP (SPEC-07); el SSO corporativo se cubre con OIDC. Motivo: tiempo de entrega; los IdP corporativos más comunes exponen OIDC.
 - **Ajuste de contexto**: impuesto ITBMS 7 % (Panamá) en lugar de IVA genérico.
+
+### 1.5 PR #11 — Specs (revisión del agente `code-reviewer`)
+- **Veredicto**: APPROVE con 12 hallazgos menores. Entre ellos: un AC usaba el nombre de tool `issue_invoice` mientras la spec 06 decía `invoice_sales_order`; faltaba `reversal_of` en el modelo; el cajero tenía permiso de escribir pedidos pero no de leerlos; el canal de auditoría se podía falsear con un header; varias reglas no tenían AC.
+- **Acción**: `spec-writer` corrigió todo en la misma rama antes del merge: 7 AC nuevos, una **matriz de trazabilidad regla → AC** y el canal de auditoría protegido con `INTERNAL_SERVICE_TOKEN`.
+- **Aprendizaje**: revisar las specs antes de escribir código evitó dos bugs de diseño (canal falsificable y reversas sin enlace).
+
+## Sesión 2 — 2026-12-14 · Desarrollo por PR con revisión obligatoria
+
+Cada PR siguió el flujo de la skill `sdd-workflow`. El agente `code-reviewer` (subagente independiente, sin permiso de escritura) revisó cada PR; cuando pidió cambios, se corrigieron en la misma rama y se pidió una re-revisión.
+
+| PR | Agentes | 1.ª revisión | Hallazgos | Hallazgo principal | Re-revisión |
+|---|---|---|---|---|---|
+| #12 Monorepo + BD + RLS | backend-dev, qa-tester | ❌ REQUEST_CHANGES | 13 | **H-01 (bloqueante)**: las líneas de un asiento posteado se podían modificar o borrar | ✅ APPROVE |
+| #14 API núcleo | backend-dev, qa-tester | ❌ REQUEST_CHANGES | 13 | **Alta**: `INTERNAL_SERVICE_TOKEN` tenía un valor por defecto versionado | ❌ CI en rojo (ver 2.2) → ✅ |
+| #15 Inventario, ventas, contabilidad | backend-dev, qa-tester | ❌ REQUEST_CHANGES | 9 | **Bloqueante**: YAML de CI roto; **alta**: riesgo de deadlock y cartera por fecha de emisión en vez de vencimiento | ✅ APPROVE |
+| #16 cuadra-mcp | ai-engineer, qa-tester | ❌ REQUEST_CHANGES | 7 | Fuga de detalles internos en errores; sin timeout | ✅ APPROVE |
+| #17 ai-orchestrator | ai-engineer, qa-tester | ❌ REQUEST_CHANGES | 11 | **F1 (alta)**: el límite diario de tokens se evadía abortando la conexión | ✅ APPROVE |
+| #18 SSO OIDC | backend-dev, qa-tester | ❌ REQUEST_CHANGES | 11 | Login CSRF (state no ligado al navegador) y Map sin tope | ✅ APPROVE |
+| #19 Guías (corpus RAG) | spec-writer | ❌ REQUEST_CHANGES | 9 | Inexactitudes que harían responder mal al RAG (duración de sesión, canal MCP) | en curso |
+| #20 Frontend | frontend-dev, qa-tester | en curso | — | — | — |
+
+Los hallazgos de baja severidad que no se corrigieron quedaron registrados en el issue **#13 (deuda técnica)**.
+
+### 2.1 Errores cometidos por la IA (y cómo se detectaron)
+Se registran porque muestran por qué la revisión independiente y la CI son necesarias:
+1. **Test commiteado en rojo (PR #12).** En un comando encadenado, `grep "Tests"` coincidía también con la línea de fallo, así que el commit se hizo con una prueba no idempotente fallando. Se detectó al leer la salida y se corrigió en un commit aparte (`d50fe9f`), sin reescribir historia.
+2. **"22/22 en verde" afirmado sin esperar la CI (PR #14).** El agente publicó en el PR que las pruebas pasaban, pero eso solo era cierto en local; en CI fallaban porque el token fijo de la CI tenía 17 caracteres y la corrección exigía 32. Lo detectó la re-revisión del `code-reviewer`. Se corrigió y se publicó una **rectificación explícita** en el PR. Desde entonces el agente espera el resultado de la CI antes de afirmar nada.
+3. **YAML de CI roto (PR #15).** Al insertar el servicio Mailpit con un reemplazo de texto, quedó anidado dentro de `postgres`: la CI no corrió y el PR anunciaba "41 pruebas". Lo detectó el `code-reviewer`.
+4. **Hash de commit inventado en un comentario (PR #12).** El agente escribió "2a5…" como referencia; lo notó al instante y editó el comentario con el hash real (`d50fe9f`).
+5. **Sustituciones de shell (PR #15).** Un heredoc sin comillas expandió backticks y dejó una regla de la spec con texto vacío; se detectó al revisar el diff y se corrigió antes del commit.
+
+### 2.2 Seguridad de secretos
+- GitGuardian bloqueó el PR #12 por contraseñas de desarrollo en `docker-compose.yml`, CI y `.env.example`. Se reemplazaron por `pnpm setup:env` (genera secretos aleatorios en `.env`) y contraseñas efímeras en CI. Las alertas que quedaron son de commits intermedios del PR; con el merge squash, `main` solo recibe el estado final, que está limpio.
+- En el PR #18, GitGuardian marcó un falso positivo (variables del script que leen de `.env`); se renombraron.
+- La `OPENAI_API_KEY` entregada por el humano nunca entró al repositorio (`.env` está en `.gitignore`). **Pendiente del humano: rotarla después de la presentación.**
+
+### 2.3 Multiagente en paralelo
+- El frontend (#20) lo construyó el subagente `frontend-dev` en un **worktree aislado** mientras el orquestador principal hacía el MCP, la IA y el OIDC: unos 22 minutos y 130 acciones, 54 pruebas, verificación manual en el navegador y un reporte con sus desviaciones (tokens en localStorage, `invoice_id` ausente).
+- Su rama arrastraba commits previos a los merges squash. El orquestador la reconstruyó sobre `main` con `cherry-pick` de sus 9 commits.
+- A mitad de la sesión se alcanzó el límite de uso del plan: el revisor del PR #15 se interrumpió y se **reanudó** desde su transcript al restablecerse el límite.
+
+### 2.4 Decisiones técnicas basadas en mediciones
+- **Umbral del RAG**: la spec decía 0.55. Con embeddings reales sobre las guías, las consultas relevantes dieron entre 0.60 y 0.77, y una fuera de dominio («receta de pizza») 0.27. Se fijó en **0.45** y se actualizó la spec.
+- **OIDC**: verificado de punta a punta contra Keycloak 26 (login → IdP → callback → tokens → `/auth/me`) antes y después de la corrección de la cookie anti-CSRF.
+- **Concurrencia**: prueba con 3 facturas, una entrada y una salida simultáneas → sin deadlock, consecutivos contiguos y stock final exacto.
+
+### 2.5 Métricas
+| Métrica | Valor |
+|---|---|
+| Issues | 10 de specs/tareas + 1 de deuda técnica (#13) |
+| PRs | 10 (todos con revisión del agente `code-reviewer`) |
+| PRs con REQUEST_CHANGES en la 1.ª revisión | 8 de 9 revisados |
+| Hallazgos de revisión | 94 (12 + 13 + 13 + 9 + 7 + 11 + 11 + 9 + PR #20) |
+| Decisiones humanas | Alcance, proveedor LLM, ORM, repo, visibilidad, política de merge; **1 plan rechazado** |
