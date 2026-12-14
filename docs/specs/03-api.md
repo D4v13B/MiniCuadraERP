@@ -59,8 +59,68 @@
 | GET | `/reports/receivables-aging` | `reports:read` |
 | GET | `/reports/sales-summary?from&to` | `reports:sales` |
 | GET | `/reports/inventory-valuation` | `inventory:read` |
+| GET | `/reports/forecast/sales?horizon=30\|60\|90&productId=` | `reports:sales` |
+| GET | `/reports/forecast/stockout` | `inventory:read` |
+| GET | `/reports/forecast/cashflow` | `reports:read` |
 | GET | `/dashboard/kpis` | `dashboard:read` |
 | GET | `/audit-log` | `audit:read` |
+
+## Predicciones (SPEC-08)
+Fechas `YYYY-MM-DD`; montos con 2 decimales. Query validada con `ForecastQuery` (Zod): `horizon` ∈ {30, 60, 90} (por defecto 30), `productId` uuid opcional; otro valor → `400 validation_error`. Un `productId` de otra empresa → `404 not_found`.
+
+`GET /reports/forecast/sales` (BR-FC-001) → `200`
+```json
+{
+  "horizon": 30,
+  "productId": null,
+  "metric": "amount",
+  "method": "linear_trend_weekday",
+  "confidence": 0.8,
+  "asOf": "2026-12-14",
+  "history":  [{ "date": "2026-06-17", "value": 1520.40 }],
+  "forecast": [{ "date": "2026-12-15", "value": 1890.10, "low": 1402.55, "high": 2377.65 }],
+  "totals":   { "value": 56703.00, "low": 42076.50, "high": 71329.50 }
+}
+```
+`metric` es `"amount"` (subtotal) sin `productId` y `"quantity"` (unidades) con `productId`.
+
+`GET /reports/forecast/stockout` (BR-FC-002) → `200`
+```json
+{
+  "asOf": "2026-12-14",
+  "windowDays": 28, "leadTimeDays": 14, "safetyDays": 7,
+  "items": [{
+    "productId": "uuid", "sku": "LAP-001", "name": "Laptop 14\"",
+    "stock": 6, "avgDailyConsumption": 1.25,
+    "coverageDays": 4.8, "stockoutDate": "2026-12-18",
+    "reorderQty": 21, "status": "critical"
+  }]
+}
+```
+`status` ∈ `critical | warning | ok`; ordenados por `coverageDays` ascendente (`null` al final). `coverageDays` y `stockoutDate` son `null` si el consumo es 0.
+
+`GET /reports/forecast/cashflow` (BR-FC-003) → `200`
+```json
+{
+  "asOf": "2026-12-14",
+  "estimated": true,
+  "note": "estimado: no hay registro de pagos",
+  "probabilityTable": [
+    { "fromDays": 0,  "toDays": 30,   "probability": 0.90 },
+    { "fromDays": 31, "toDays": 60,   "probability": 0.70 },
+    { "fromDays": 61, "toDays": 90,   "probability": 0.50 },
+    { "fromDays": 91, "toDays": null, "probability": 0.25 }
+  ],
+  "weeks": [{ "weekStart": "2026-12-14", "weekEnd": "2026-12-20", "count": 3, "amount": 1284.00, "expected": 1155.60 }],
+  "beyond":  { "count": 1, "amount": 500.00, "expected": 450.00 },
+  "overdue": {
+    "count": 4, "amount": 3210.00, "expected": 2140.50,
+    "buckets": [{ "range": "1-30", "count": 2, "amount": 1000.00, "probability": 0.90, "expected": 900.00 }]
+  },
+  "totals": { "amount": 4994.00, "expected": 3746.10 }
+}
+```
+`weeks` siempre tiene 8 elementos (con ceros si no hay facturas). Tramos de `overdue.buckets`: `1-30`, `31-60`, `61-90`, `90+` (los mismos de BR-SALES-005).
 
 ## Módulos opcionales
 `GET /modules/:module` (permiso: `dashboard:read`; `restaurant`, `projects`, `cooperative`): `403 module_not_in_plan` si no está en el plan; `501 module_not_implemented` si está.
@@ -74,3 +134,28 @@ Todas requieren JWT válido y el permiso `ai:use`.
 | GET | `/conversations` · `/conversations/:id` | Historial |
 | POST | `/tool-calls/:id/approve` · `/reject` | Confirma o rechaza la acción propuesta (BR-AI-002) |
 | GET | `/usage` | Consumo de tokens del día |
+| POST | `/voice/session` | Crea una sesión de voz (SPEC-08, BR-AI-007) |
+| POST | `/voice/tool-call` | Ejecuta una tool pedida por la sesión de voz (BR-AI-001, BR-AI-006) |
+| POST | `/voice/transcript` | Guarda turnos de la transcripción en la conversación de voz |
+
+### Modo llamada (SPEC-08)
+Las tres rutas aplican el límite por minuto de BR-AI-004. Errores comunes: `401 unauthorized`, `403 forbidden` (sin `ai:use`), `429 rate_limited`.
+
+`POST /voice/session`
+- Body: `{ "sdp": "<SDP offer>", "conversationId"?: "uuid" }`
+- Verifica la cuota diaria del tenant (`429 rate_limited` si está agotada), crea la sesión en OpenAI con las tools permitidas y registra una conversación con canal `voice`.
+- `201` → `{ "sessionId": "string", "conversationId": "uuid", "sdp": "<SDP answer>", "provider": "live|realtime", "model": "gpt-live-1.1", "delegateModel": "gpt-6.3-astra", "tools": ["get_stock", "…"], "expiresAt": "ISO-8601 (creación + 600 s)" }`
+- La respuesta **no** incluye la API key (BR-AI-007). Fallo del proveedor → `502 voice_provider_error`.
+
+`POST /voice/tool-call`
+- Body: `{ "sessionId": "string", "conversationId": "uuid", "callId": "string", "name": "string", "arguments": "<JSON en texto, tal como lo emite el modelo>" }`
+- `200` con uno de:
+  - lectura → `{ "status": "ok", "output": "<resultado, máx. 6000 caracteres>" }`
+  - escritura → `{ "status": "pending_confirmation", "toolCallId": "uuid" }` (crea `ai_tool_calls` `pending`; se aprueba con `POST /tool-calls/:id/approve`)
+  - tool no permitida, argumentos inválidos (AJV) o error de la API → `{ "status": "error", "code": "tool_not_allowed|validation_error|<código de la API>", "detail": "…" }`
+- El frontend reenvía la respuesta a la sesión como `function_call_output`.
+- Sesión vencida (después de `expiresAt`) o de otro usuario → `409 invalid_state` / `404 not_found`.
+
+`POST /voice/transcript`
+- Body: `{ "sessionId": "string", "conversationId": "uuid", "turns": [{ "role": "user|assistant", "text": "string", "at": "ISO-8601" }] }`
+- `204`. Guarda los turnos en `ai_messages` de la conversación de voz (visible en `GET /conversations`).

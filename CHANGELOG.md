@@ -20,6 +20,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - `bussiness-frontend`: login local y SSO, selector de empresa, menú por permisos y módulos, dashboard, terceros, productos, inventario, ventas y facturas, contabilidad, reportes, administración (API keys, auditoría) y panel del asistente IA con streaming, citas y acciones confirmables.
 - Guías de usuario VitePress por perfil y módulo (corpus del RAG).
 - Edición de pedidos en borrador (BR-SALES-006, AC-SALES-007): `PATCH /api/v1/sales/orders/:id` reemplaza líneas y recalcula totales en el servidor; botón **Editar** y ruta `/ventas/pedidos/:id/editar` en el frontend. Confirmados, facturados y cancelados siguen siendo de solo lectura (#23).
+- Spec SPEC-08 `docs/specs/08-voice-and-forecast.md` (Modo llamada en vivo y Predicciones operativas): reglas BR-AI-006, BR-AI-007, BR-FC-001..004; endpoints `/reports/forecast/{sales,stockout,cashflow}` y `/api/ai/voice/{session,tool-call,transcript}`; criterios AC-FC-001..004 y AC-AI-007..009; resultado de la verificación con OpenAI del 14-dic-2026 (issue `[SPEC-08]`, número TBD).
 
 ### Changed
 - Presentación: cifras actualizadas a 151 pruebas y 12 PRs revisados (#25).

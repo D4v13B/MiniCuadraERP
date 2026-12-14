@@ -12,5 +12,6 @@ Trabajamos con **Spec Driven Development**: cada feature parte de una spec, se r
 | [05-acceptance-criteria](05-acceptance-criteria.md) | Criterios `AC-*` en Gherkin |
 | [06-ai-mcp-rag](06-ai-mcp-rag.md) | MCP, RAG y política de tools |
 | [07-security](07-security.md) | Controles de seguridad |
+| [08-voice-and-forecast](08-voice-and-forecast.md) | Modo llamada en vivo (voz) y Predicciones operativas (`BR-FC-*`, `AC-FC-*`, `BR-AI-006/007`, `AC-AI-007..009`) |
 
 Bitácora de IA: [`../ai-log/AI_DEVELOPMENT_LOG.md`](../ai-log/AI_DEVELOPMENT_LOG.md)
