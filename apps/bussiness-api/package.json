@@ -1,0 +1,35 @@
+{
+  "name": "@cuadra/bussiness-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./auth": "./src/lib/jwt.ts" },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^7.3.0",
+    "@cuadra/db": "workspace:*",
+    "@cuadra/shared": "workspace:*",
+    "@node-rs/argon2": "^2.0.2",
+    "cors": "^2.8.5",
+    "drizzle-orm": "^0.38.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "jose": "^5.9.6",
+    "nodemailer": "^6.9.16",
+    "openid-client": "^6.1.7",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/nodemailer": "^6.4.17",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0"
+  }
+}
