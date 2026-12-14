@@ -10,6 +10,13 @@ function required(name: string): string {
   if (!v) throw new Error(`Falta ${name} (copie .env.example a .env)`);
   return v;
 }
-export const DATABASE_URL = required('DATABASE_URL');
-export const DATABASE_URL_OWNER = required('DATABASE_URL_OWNER');
+function url(user: string, pwdVar: string) {
+  const host = process.env.DB_HOST ?? 'localhost';
+  const port = process.env.DB_PORT ?? '5433';
+  const name = process.env.DB_NAME ?? 'cuadra';
+  return `postgres://${user}:${encodeURIComponent(required(pwdVar))}@${host}:${port}/${name}`;
+}
+export const DATABASE_URL = process.env.DATABASE_URL ?? url('cuadra_app', 'DB_APP_PASSWORD');
+export const DATABASE_URL_OWNER = process.env.DATABASE_URL_OWNER ?? url('cuadra_owner', 'DB_OWNER_PASSWORD');
+export const DB_APP_PASSWORD = process.env.DB_APP_PASSWORD;
 export const REPO_ROOT = root;

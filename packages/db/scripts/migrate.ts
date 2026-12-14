@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { DATABASE_URL_OWNER } from '../src/env.js';
+import { DATABASE_URL_OWNER, DB_APP_PASSWORD } from '../src/env.js';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../migrations');
 
@@ -30,8 +30,7 @@ export async function migrate(reset = false) {
       }
     }
     // Contraseña del rol de aplicación desde el entorno (no versionada en SQL)
-    const appPwd = process.env.CUADRA_APP_PASSWORD;
-    if (appPwd) await client.query(`ALTER ROLE cuadra_app PASSWORD ${client.escapeLiteral(appPwd)}`);
+    if (DB_APP_PASSWORD) await client.query(`ALTER ROLE cuadra_app PASSWORD ${client.escapeLiteral(DB_APP_PASSWORD)}`);
   } finally {
     await client.end();
   }
