@@ -57,3 +57,19 @@ describe('cliente API', () => {
     off();
   });
 });
+
+describe('refresh ante fallas de red (revisión PR #20, H2)', () => {
+  it('un 5xx del refresh no borra la sesión; un 401 sí', async () => {
+    const { tokenStore, rawFetch } = await import('./api');
+    tokenStore.set({ accessToken: 'a', refreshToken: 'r' } as never);
+    const responses = [new Response('', { status: 401 }), new Response('', { status: 503 })];
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async () => responses.shift()!) as typeof fetch;
+    await rawFetch('/api/v1/products');
+    expect(tokenStore.refresh).toBe('r');
+    responses.push(new Response('', { status: 401 }), new Response('', { status: 401 }));
+    await rawFetch('/api/v1/products');
+    expect(tokenStore.refresh).toBeFalsy();
+    globalThis.fetch = orig;
+  });
+});
