@@ -90,6 +90,27 @@ describe('cuadra-mcp (SPEC-06)', () => {
     expect(viaMcp.total).toBe(viaJwt.total);
   });
 
+  it('AC-FC-004 las tools de predicción devuelven lo mismo que su endpoint con el mismo token', async () => {
+    const jwt = await token('admin@demo.pa');
+    const c = await client({ Authorization: `Bearer ${jwt}` });
+    for (const [name, path, args] of [
+      ['get_sales_forecast', '/reports/forecast/sales?horizon=60', { horizon: 60 }],
+      ['get_stockout_forecast', '/reports/forecast/stockout', {}],
+      ['get_cashflow_forecast', '/reports/forecast/cashflow', {}],
+    ] as const) {
+      const viaApi = await fetch(`${apiUrl}/api/v1${path}`, { headers: { Authorization: `Bearer ${jwt}` } }).then((r) => r.json());
+      const r = await c.callTool({ name, arguments: args });
+      expect(r.isError).toBeFalsy();
+      expect(parse(r as never)).toEqual(viaApi);
+    }
+    const op = await client({ Authorization: `Bearer ${await token('operador@demo.pa')}` });
+    const denied = await op.callTool({ name: 'get_sales_forecast', arguments: {} });
+    expect(denied.isError).toBe(true);
+    expect(parse(denied as never)).toMatchObject({ status: 403, code: 'forbidden' });
+    await op.close();
+    await c.close();
+  });
+
   it('las escrituras vía MCP se auditan con canal "mcp"', async () => {
     const jwt = await token('vendedor@demo.pa');
     const c = await client({ Authorization: `Bearer ${jwt}` });
