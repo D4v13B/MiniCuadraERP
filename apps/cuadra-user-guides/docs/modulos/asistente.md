@@ -8,7 +8,7 @@
 ## Seguridad
 - Usa **sus** permisos: si su rol no puede ver el balance, el asistente tampoco.
 - **Nunca ejecuta cambios por su cuenta**: cada acción aparece como una tarjeta con los datos y los botones **Confirmar** y **Rechazar**. Solo al confirmar se ejecuta, y queda en auditoría con el canal `ai`.
-- Tiene límites de uso por minuto y de tokens diarios por empresa.
+- Tiene límites de uso: mensajes por minuto por usuario y tokens diarios por tenant (todas sus empresas comparten el cupo).
 
 ## Ejemplos
 - "¿Cómo cierro el mes?"

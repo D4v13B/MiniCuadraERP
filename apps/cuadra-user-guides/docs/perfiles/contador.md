@@ -11,3 +11,5 @@ Las facturas y los movimientos de inventario generan sus asientos automáticamen
 
 ## Correcciones
 Un asiento posteado no se modifica ni se elimina. Si es manual, use **Reversar**: se crea un asiento con los débitos y créditos invertidos que referencia al original. Los asientos automáticos (de factura o de inventario) se corrigen desde su documento de origen.
+
+La reversa se fecha hoy, requiere el permiso de postear asientos, falla si el periodo actual está cerrado y un asiento no se puede reversar dos veces.

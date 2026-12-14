@@ -4,7 +4,7 @@
 Inventario → Movimiento → **Entrada**: elija la bodega y el producto, e indique la cantidad y el **costo unitario**. El costo promedio se recalcula así: (existencia × costo actual + cantidad × costo nuevo) / existencia total. Se genera el asiento Dr Inventario / Cr Cuentas por pagar.
 
 ## Salidas y ajustes
-- **Salida**: consumo interno; se valora al costo promedio.
+- **Salida**: consumo interno; se valora al costo promedio y genera el asiento Dr 5.2.05 Ajustes de inventario / Cr Inventario.
 - **Ajuste**: cantidad positiva (sobrante) o negativa (merma), contra la cuenta 5.2.05 Ajustes de inventario.
 
 ## Reglas

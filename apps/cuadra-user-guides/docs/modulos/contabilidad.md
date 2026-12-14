@@ -11,3 +11,5 @@ Contabilidad → Periodos → **Cerrar**. No se puede cerrar si hay borradores e
 
 ## Reversa de asientos
 Solo los asientos manuales se reversan; los automáticos se corrigen desde la factura o el movimiento de origen.
+
+La reversa se fecha hoy, requiere el permiso de postear asientos, falla si el periodo actual está cerrado y un asiento no se puede reversar dos veces.

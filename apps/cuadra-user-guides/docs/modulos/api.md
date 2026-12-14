@@ -10,4 +10,4 @@ Documentación interactiva en `/docs` (OpenAPI 3.1). Autentíquese con `Authoriz
 { "mcpServers": { "cuadra": { "command": "pnpm", "args": ["--filter", "@cuadra/mcp", "stdio"], "env": { "CUADRA_API_KEY": "ck_..." } } } }
 ```
 
-Las tools de escritura están marcadas como destructivas para que el cliente pida confirmación.
+Las tools de escritura están marcadas como destructivas para que el cliente pida confirmación. Las acciones de un cliente externo por stdio quedan en auditoría con el canal `api_key` (la credencial usada) y con los permisos de esa key.
