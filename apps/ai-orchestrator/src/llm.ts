@@ -27,6 +27,28 @@ export interface LlmProvider {
   embed(texts: string[]): Promise<number[][]>;
 }
 
+/**
+ * Familias que solo aceptan temperature = 1 (la API devuelve 400 con otro valor).
+ * Verificado el 14-dic-2026 con gpt-6.3-astra (SPEC-08, V2); se incluyen las familias de razonamiento
+ * con la misma restricción documentada (o1/o3/o4, gpt-5+).
+ */
+const FIXED_TEMPERATURE = /^(o\d|gpt-(?:[5-9]|\d{2,}))/i;
+
+export function supportsTemperature(model: string): boolean {
+  return !FIXED_TEMPERATURE.test(model);
+}
+
+/**
+ * Parámetros de Chat Completions según el modelo (SPEC-08, V2):
+ * - siempre `max_completion_tokens` (Astra rechaza `max_tokens`; gpt-4o-mini acepta ambos);
+ * - `temperature: 0.2` solo si el modelo la admite; si no, se omite (vale 1).
+ * Los modelos de temperatura fija pueden razonar antes de responder, por eso reciben más presupuesto.
+ */
+export function chatCompletionParams(model: string): { model: string; max_completion_tokens: number; temperature?: number } {
+  if (supportsTemperature(model)) return { model, temperature: 0.2, max_completion_tokens: 900 };
+  return { model, max_completion_tokens: 4000 };
+}
+
 export class OpenAiProvider implements LlmProvider {
   name = 'openai';
   private client = new OpenAI({ apiKey: env.openaiKey });
@@ -34,9 +56,7 @@ export class OpenAiProvider implements LlmProvider {
   async *chat(messages: ChatMessage[], tools: ToolSpec[], signal?: AbortSignal): AsyncIterable<LlmEvent> {
     const stream = await this.client.chat.completions.create(
       {
-      model: env.chatModel,
-      temperature: 0.2,
-      max_tokens: 900,
+      ...chatCompletionParams(env.chatModel),
       stream: true,
       stream_options: { include_usage: true },
       messages: messages as never,

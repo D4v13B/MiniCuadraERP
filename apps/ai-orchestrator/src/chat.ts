@@ -1,27 +1,13 @@
 import { withTenantTx, sql } from '@cuadra/db';
-import { allowedTools, isWriteTool } from '@cuadra/shared';
 import type { AiContext } from './auth.js';
 import { getProvider, type ChatMessage, type ToolSpec } from './llm.js';
 import { retrieve, type Citation } from './rag.js';
 import { callTool, listToolSpecs, withMcp } from './mcp-client.js';
 import { addTokens, tokensUsedToday } from './limits.js';
-import { Ajv, type ValidateFunction } from 'ajv';
 import { env } from './env.js';
+import { ctxTx, filterToolsByPermissions, neutralize, runToolCall } from './tool-runner.js';
 
 export type Emit = (event: string, data: unknown) => void;
-
-const ajv = new Ajv({ allErrors: false, strict: false });
-const validators = new Map<string, ValidateFunction>();
-function validatorFor(t: ToolSpec) {
-  if (!validators.has(t.name)) validators.set(t.name, ajv.compile(t.parameters));
-  return validators.get(t.name)!;
-}
-
-/** Neutraliza delimitadores para que un documento o un resultado no pueda "cerrar" el bloque de datos (F5). */
-const neutralize = (s: string) => s.replace(/<\/?\s*(documentacion|resultado)[^>]*>/gi, '[etiqueta removida]');
-const MAX_TOOL_CHARS = 6000;
-
-const ctxTx = (ai: AiContext) => ({ tenantId: ai.tenantId, companyId: ai.companyId, userId: ai.userId });
 
 export function systemPrompt(ai: AiContext) {
   return [
@@ -83,10 +69,8 @@ export async function runChat(ai: AiContext, input: { conversationId?: string; m
 
   await withMcp({ authorization: ai.authorization, companyId: ai.companyId }, async (mcp) => {
     // 3) Solo las tools permitidas para este usuario (AC-AI-001)
-    const permitted = new Set<string>(allowedTools(ai.permissions));
-    const tools: ToolSpec[] = (await listToolSpecs(mcp)).filter((t) => permitted.has(t.name));
+    const tools: ToolSpec[] = filterToolsByPermissions(await listToolSpecs(mcp), ai.permissions);
 
-    const byName = new Map(tools.map((t) => [t.name, t]));
     for (let iter = 0; iter < env.maxToolIterations; iter++) {
       if (signal?.aborted) break; // F2: el cliente se desconectó
       // F1: presupuesto diario verificado en cada iteración y tokens contabilizados al momento
@@ -114,41 +98,22 @@ export async function runChat(ai: AiContext, input: { conversationId?: string; m
 
       messages.push({ role: 'assistant', content: text || null, tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) });
       for (const call of calls) {
-        if (!permitted.has(call.name) || !byName.has(call.name)) {
-          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'tool_not_allowed' }) });
-          continue;
-        }
-        // F3: argumentos JSON válidos y conformes al schema de la tool antes de proponer o ejecutar
-        let args: Record<string, unknown>;
-        try {
-          args = JSON.parse(call.arguments || '{}');
-        } catch {
-          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'invalid_arguments', detail: 'JSON inválido' }) });
-          continue;
-        }
-        const validate = validatorFor(byName.get(call.name)!);
-        if (!validate(args)) {
-          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'invalid_arguments', detail: ajv.errorsText(validate.errors) }) });
-          continue;
-        }
-        if (isWriteTool(call.name)) {
+        const out = await runToolCall(ai, mcp, { conversationId, name: call.name, arguments: call.arguments, tools }, {
+          beforeRead: (tool, args) => emit('tool_call', { tool, args }),
+        });
+        let content: string;
+        if (out.status === 'error') {
+          content = JSON.stringify(out.code === 'tool_not_allowed' ? { error: 'tool_not_allowed' } : { error: 'invalid_arguments', detail: out.detail });
+        } else if (out.status === 'pending_confirmation') {
           // 4) BR-AI-002: escritura → pendiente de confirmación humana
-          const id = await withTenantTx(ctxTx(ai), async (t) => {
-            const r = await t.execute(sql`
-              INSERT INTO ai_tool_calls (tenant_id, company_id, user_id, conversation_id, tool, args)
-              VALUES (${ai.tenantId}, ${ai.companyId}, ${ai.userId}, ${conversationId}, ${call.name}, ${JSON.stringify(args)}::jsonb) RETURNING id`);
-            return r.rows[0].id as string;
-          });
-          proposals.push(id);
-          emit('tool_proposed', { id, tool: call.name, args });
-          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ status: 'pending_user_confirmation', toolCallId: id }) });
+          proposals.push(out.toolCallId);
+          emit('tool_proposed', { id: out.toolCallId, tool: out.tool, args: out.args });
+          content = JSON.stringify({ status: 'pending_user_confirmation', toolCallId: out.toolCallId });
         } else {
-          emit('tool_call', { tool: call.name, args });
-          const res = await callTool(mcp, call.name, args);
-          emit('tool_result', { tool: call.name, ok: res.ok, preview: JSON.stringify(res.data).slice(0, 300) });
-          // F5/F9: el resultado entra delimitado como dato y acotado en tamaño
-          messages.push({ role: 'tool', tool_call_id: call.id, content: `<resultado>${neutralize(JSON.stringify(res.data)).slice(0, MAX_TOOL_CHARS)}</resultado>` });
+          emit('tool_result', { tool: call.name, ok: out.ok, preview: JSON.stringify(out.data).slice(0, 300) });
+          content = out.output;
         }
+        messages.push({ role: 'tool', tool_call_id: call.id, content });
       }
     }
   });

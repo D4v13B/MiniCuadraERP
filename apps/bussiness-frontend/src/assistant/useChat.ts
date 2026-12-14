@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AI_BASE, aiApi, errorMessage, rawFetch, toApiError } from '../lib/api';
 import { readSseStream } from '../lib/sse';
 import { invalidatePaths } from '../lib/queries';
-import { applyChatEvent, newAssistantMessage, type ChatMessage, type ProposalStatus } from './chat-state';
+import { applyChatEvent, newAssistantMessage, type ChatMessage, type Proposal, type ProposalStatus } from './chat-state';
 import { invalidationsForTool } from './tool-labels';
 
 let seq = 0;
@@ -105,6 +105,15 @@ export function useChat() {
     [qc, setProposal],
   );
 
+  /** Propuesta creada durante una llamada de voz: queda en el historial del chat y se decide con decide(). */
+  const addProposal = useCallback((proposal: Proposal) => {
+    setMessages((ms) =>
+      ms.some((m) => m.proposals.some((p) => p.id === proposal.id))
+        ? ms
+        : [...ms, { id: nextId(), role: 'assistant', channel: 'voice', text: '', citations: [], tools: [], proposals: [proposal] }],
+    );
+  }, []);
+
   const reset = useCallback(() => {
     abortRef.current?.abort();
     conversationId.current = undefined;
@@ -112,5 +121,5 @@ export function useChat() {
     setLimit(null);
   }, []);
 
-  return { messages, busy, limit, send, stop, decide, reset };
+  return { messages, busy, limit, send, stop, decide, addProposal, reset };
 }
