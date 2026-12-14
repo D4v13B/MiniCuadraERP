@@ -145,7 +145,7 @@ describe('Auditoría (AUD)', () => {
     const token = await login('vendedor@demo.pa');
     const r = await api()
       .post('/api/v1/third-parties')
-      .set({ Authorization: `Bearer ${token}`, 'X-Cuadra-Channel': 'ai', 'X-Cuadra-Internal': process.env.INTERNAL_SERVICE_TOKEN ?? 'dev-internal-token' })
+      .set({ Authorization: `Bearer ${token}`, 'X-Cuadra-Channel': 'ai', 'X-Cuadra-Internal': process.env.INTERNAL_SERVICE_TOKEN! })
       .send({ name: 'Creado por el asistente' });
     const ch = await withTenantTx({ tenantId: SEED.tenant, companyId: SEED.companyA }, (t) =>
       t.execute(sql`SELECT channel FROM audit_log WHERE entity_id = ${r.body.id}`),
@@ -162,3 +162,43 @@ describe('OpenAPI', () => {
   });
 });
 
+
+describe('Correcciones de la revisión del PR #14', () => {
+  it('PATCH vacío → 400 (no 500)', async () => {
+    const s = await as('admin@demo.pa');
+    const p = (await s.get('/api/v1/products?limit=1')).body.data[0];
+    const r = await s.patch(`/api/v1/products/${p.id}`, {});
+    expect(r.status).toBe(400);
+  });
+
+  it('PATCH de producto se audita con before/after', async () => {
+    const s = await as('admin@demo.pa');
+    const p = (await s.get('/api/v1/products?q=TEC-101')).body.data[0];
+    const r = await s.patch(`/api/v1/products/${p.id}`, { name: 'Teclado inalámbrico ES' });
+    expect(r.status).toBe(200);
+    const a = await withTenantTx({ tenantId: SEED.tenant, companyId: SEED.companyA }, (t) =>
+      t.execute(sql`SELECT before->>'name' AS b, after->>'name' AS a FROM audit_log WHERE entity_id = ${p.id} AND action = 'update' ORDER BY id DESC LIMIT 1`),
+    );
+    expect(a.rows[0]).toEqual({ b: p.name, a: 'Teclado inalámbrico ES' });
+    await s.patch(`/api/v1/products/${p.id}`, { name: p.name });
+  });
+
+  it('API key acotada a A no puede usarse con X-Company-Id de B', async () => {
+    const admin = await as('admin@demo.pa');
+    const k = await admin.post('/api/v1/admin/api-keys', { name: 'Solo A', permissions: ['products:read'] });
+    const r = await api().get('/api/v1/products').set({ 'X-API-Key': k.body.secret, 'X-Company-Id': SEED.companyB });
+    expect(r.status).toBe(403);
+    expect(r.body.code).toBe('company_not_allowed');
+  });
+
+  it('JWT inválido → 401', async () => {
+    const r = await api().get('/api/v1/products').set('Authorization', 'Bearer abc.def.ghi');
+    expect(r.status).toBe(401);
+  });
+
+  it('montos fuera de rango → 400', async () => {
+    const s = await as('admin@demo.pa');
+    const r = await s.post('/api/v1/products', { sku: 'BIG-1', name: 'Enorme', unitPrice: 1e15 });
+    expect(r.status).toBe(400);
+  });
+});
