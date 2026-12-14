@@ -163,6 +163,6 @@ Al rebasar la rama del PR #19 sobre `main`, el agente empujó con el rebase a me
   - auditoría sin `notes` ni detalle de líneas;
   - falta del caso 409 en `invoiced`. El primer intento usaba un producto sin stock, así que la factura habría fallado y el test no probaba el estado; la IA lo detectó y usó un producto con stock;
   - conservación del precio guardado al editar, documentada en BR-SALES-006.
-  - Quedan como deuda: el límite `products?limit=200` en el formulario y los timestamps sin zona.
+- Quedan como deuda (anotada en #13): el límite `products?limit=200` en el formulario y los timestamps sin zona.
 - Fuera de alcance (anotado en #13): tool MCP `update_sales_order`.
 
