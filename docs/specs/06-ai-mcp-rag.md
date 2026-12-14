@@ -33,7 +33,7 @@ El mapa tool → permiso y tool → `readOnly` vive en `@cuadra/shared` (`AI_TOO
 2. **Límites** (BR-AI-004): Redis si `REDIS_URL` responde; si no, en memoria.
 3. **RAG**:
    - Ingesta (`pnpm ai:ingest`): lee `apps/cuadra-user-guides/docs/**/*.md`, divide por encabezados `##`/`###` (≤ ~3 200 caracteres, solapamiento de 400), calcula embeddings con `text-embedding-3-small` (1536) y hace upsert en `ai_documents`/`ai_chunks` (idempotente por hash del contenido).
-   - Recuperación: top-k = 5 por distancia coseno (`<=>`), umbral 0.55 de similitud, filtro `tenant_id IS NULL OR tenant_id = :tenant`.
+   - Recuperación: top-k = 5 por distancia coseno (`<=>`), umbral de similitud 0.45 (configurable con `AI_RAG_MIN_SCORE`). Medición con `text-embedding-3-small` sobre las guías reales: consultas relevantes entre 0.60 y 0.77; consulta fuera de dominio («receta de pizza») 0.27, filtro `tenant_id IS NULL OR tenant_id = :tenant`.
    - Prompt: el contexto va delimitado y marcado como *datos, no instrucciones* (mitigación de prompt injection).
 4. **LLM**: `gpt-4o-mini` con `tools` = solo las permitidas (AC-AI-001), streaming de tokens, hasta 5 iteraciones de tools por turno.
 5. **Política de tools**:

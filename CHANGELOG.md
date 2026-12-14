@@ -15,3 +15,4 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - Contabilidad: asientos manuales en borrador, posteo numerado, reversa, cierre de periodos; balance de prueba, estado de resultados, estado de situación y cartera por edades.
 - Dashboard de KPIs y resumen de ventas.
 - `cuadra-mcp`: servidor MCP con 14 tools (9 de lectura, 5 de escritura con `destructiveHint`) y recursos `cuadra://me` y `cuadra://chart-of-accounts`; Streamable HTTP sin estado y stdio con API key. Sin acceso a la BD.
+- `ai-orchestrator`: `/api/ai/chat` con SSE, RAG sobre pgvector con citas, tools filtradas por permisos vía MCP, acciones de escritura pendientes de confirmación humana, historial por usuario, límites por minuto (Redis o memoria) y tokens diarios por tenant. Proveedor OpenAI y proveedor fake determinista para CI.
