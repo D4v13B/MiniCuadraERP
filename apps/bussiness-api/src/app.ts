@@ -6,6 +6,7 @@ import { env } from './env.js';
 import { problemHandler, notFound } from './lib/errors.js';
 import { registry } from './lib/route.js';
 import { authRouter } from './modules/auth.js';
+import { oidcRouter } from './modules/oidc.js';
 import { thirdPartiesRouter } from './modules/third-parties.js';
 import { productsRouter } from './modules/products.js';
 import { adminRouter } from './modules/admin.js';
@@ -26,6 +27,7 @@ export function createApp() {
   });
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/auth', oidcRouter);
   for (const r of [thirdPartiesRouter, productsRouter, adminRouter, inventoryRouter, salesRouter, accountingRouter, dashboardRouter]) app.use('/api/v1', r);
 
   let spec: unknown;
