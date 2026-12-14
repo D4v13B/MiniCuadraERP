@@ -112,11 +112,16 @@ export function createAiApp() {
 
   r.post('/voice/tool-call', async (req, res) => {
     const parsed = VoiceToolCallInput.safeParse(req.body);
-    if (!parsed.success) return void problem(res, 400, 'validation_error', 'Solicitud de tool inválida');
+    if (!parsed.success) { console.warn('[ai] voice tool-call inválido', JSON.stringify(req.body).slice(0, 500)); return void problem(res, 400, 'validation_error', 'Solicitud de tool inválida'); }
     if (!(await voiceRateLimit(req, res))) return;
     const found = lookupSession(req.ai, parsed.data.sessionId, parsed.data.conversationId);
-    if ('error' in found) return void sessionError(res, found.error); // BR-AI-007 a: sesión vencida → no se ejecuta
-    res.json(await executeVoiceToolCall(req.ai, found.session, parsed.data));
+    if ('error' in found) { console.warn('[ai] voice tool-call sesión', found.error, parsed.data.name); return void sessionError(res, found.error); } // BR-AI-007 a: sesión vencida → no se ejecuta
+    const result = await executeVoiceToolCall(req.ai, found.session, parsed.data);
+    if (result.status === 'error') {
+      // Diagnóstico: sin esto un fallo de tool por voz no deja rastro en el servidor
+      console.warn('[ai] voice tool-call falló', parsed.data.name, parsed.data.arguments, JSON.stringify(result).slice(0, 500));
+    }
+    res.json(result);
   });
 
   r.post('/voice/transcript', async (req, res) => {

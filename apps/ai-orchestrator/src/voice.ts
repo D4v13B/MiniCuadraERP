@@ -25,7 +25,7 @@ import { ctxTx, filterToolsByPermissions, runToolCall } from './tool-runner.js';
  *   el frontend las acumula por turno y las envía a POST /api/ai/voice/transcript.
  */
 
-export type VoiceFunctionTool = { type: 'function'; name: string; description: string; parameters: Record<string, unknown> };
+export type VoiceFunctionTool = { type: 'function'; name: string; description: string; parameters: Record<string, unknown>; strict: false };
 
 /** Tipos de los eventos del data channel que el frontend necesita (documentación compartida). */
 export type LiveDataChannelEvent =
@@ -173,7 +173,7 @@ export function voiceInstructions(ai: AiContext) {
 
 /** Function tools de la sesión: catálogo MCP ∩ allowedTools(permisos), con su JSON Schema. */
 export function buildVoiceTools(catalog: ToolSpec[], permissions: readonly string[]): VoiceFunctionTool[] {
-  return filterToolsByPermissions(catalog, permissions).map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters }));
+  return filterToolsByPermissions(catalog, permissions).map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters, strict: false }));
 }
 
 // ---------------------------------------------------------------------------
