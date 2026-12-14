@@ -49,11 +49,50 @@ export function chatCompletionParams(model: string): { model: string; max_comple
   return { model, max_completion_tokens: 4000 };
 }
 
+/**
+ * Modelos GPT-6+ no admiten function tools en /v1/chat/completions (400 "Function tools with
+ * reasoning_effort are not supported"; reasoning_effort 'none' tampoco se acepta). Verificado el
+ * 14-dic-2026 con gpt-6.3-astra, gpt-6.2-astra, gpt-6.2-sol y gpt-6.1-terra → van por /v1/responses.
+ */
+const RESPONSES_ONLY = /^gpt-(?:[6-9]|\d{2,})/i;
+
+export function usesResponsesApi(model: string): boolean {
+  return RESPONSES_ONLY.test(model);
+}
+
+type ResponsesInputItem =
+  | { role: 'user' | 'assistant'; content: string }
+  | { type: 'function_call'; call_id: string; name: string; arguments: string }
+  | { type: 'function_call_output'; call_id: string; output: string };
+
+/** Traduce el historial estilo Chat Completions al formato de entrada de la Responses API. */
+export function toResponsesInput(messages: ChatMessage[]): { instructions: string; input: ResponsesInputItem[] } {
+  const instructions: string[] = [];
+  const input: ResponsesInputItem[] = [];
+  for (const m of messages) {
+    if (m.role === 'system') {
+      if (m.content) instructions.push(m.content);
+    } else if (m.role === 'tool') {
+      input.push({ type: 'function_call_output', call_id: m.tool_call_id ?? '', output: m.content ?? '' });
+    } else {
+      if (m.content) input.push({ role: m.role, content: m.content });
+      for (const tc of m.tool_calls ?? []) {
+        input.push({ type: 'function_call', call_id: tc.id, name: tc.function.name, arguments: tc.function.arguments });
+      }
+    }
+  }
+  return { instructions: instructions.join('\n\n'), input };
+}
+
 export class OpenAiProvider implements LlmProvider {
   name = 'openai';
   private client = new OpenAI({ apiKey: env.openaiKey });
 
   async *chat(messages: ChatMessage[], tools: ToolSpec[], signal?: AbortSignal): AsyncIterable<LlmEvent> {
+    if (usesResponsesApi(env.chatModel)) {
+      yield* this.chatResponses(messages, tools, signal);
+      return;
+    }
     const stream = await this.client.chat.completions.create(
       {
       ...chatCompletionParams(env.chatModel),
@@ -81,6 +120,42 @@ export class OpenAiProvider implements LlmProvider {
     }
     // Argumentos truncados por longitud no se ejecutan; máximo 5 tools en paralelo por iteración
     if (calls.size && finish !== 'length') yield { type: 'tool_calls', calls: [...calls.values()].slice(0, 5) };
+  }
+
+  /** Misma semántica de eventos que Chat Completions, sobre /v1/responses (modelos GPT-6+). */
+  private async *chatResponses(messages: ChatMessage[], tools: ToolSpec[], signal?: AbortSignal): AsyncIterable<LlmEvent> {
+    const { instructions, input } = toResponsesInput(messages);
+    const stream = await this.client.responses.create(
+      {
+        model: env.chatModel,
+        instructions,
+        input: input as never,
+        stream: true,
+        store: false,
+        max_output_tokens: 4000,
+        reasoning: { effort: 'low' },
+        ...(tools.length
+          ? { tools: tools.map((t) => ({ type: 'function' as const, name: t.name, description: t.description, parameters: t.parameters, strict: false })), tool_choice: 'auto' as const }
+          : {}),
+      } as never,
+      { signal },
+    );
+    const calls: Array<{ id: string; name: string; arguments: string }> = [];
+    let incomplete = false;
+    for await (const ev of stream as unknown as AsyncIterable<Record<string, any>>) {
+      if (ev.type === 'response.output_text.delta' && ev.delta) yield { type: 'token', text: ev.delta };
+      else if (ev.type === 'response.output_item.done' && ev.item?.type === 'function_call') {
+        calls.push({ id: ev.item.call_id, name: ev.item.name, arguments: ev.item.arguments ?? '' });
+      } else if (ev.type === 'response.completed' || ev.type === 'response.incomplete') {
+        if (ev.type === 'response.incomplete') incomplete = true;
+        const total = ev.response?.usage?.total_tokens;
+        if (typeof total === 'number') yield { type: 'usage', tokens: total };
+      } else if (ev.type === 'response.failed' || ev.type === 'error') {
+        throw new Error(ev.response?.error?.message ?? ev.message ?? 'responses_stream_error');
+      }
+    }
+    // Igual que en Chat Completions: no se ejecutan argumentos truncados; máximo 5 tools por iteración
+    if (calls.length && !incomplete) yield { type: 'tool_calls', calls: calls.slice(0, 5) };
   }
 
   async embed(texts: string[]): Promise<number[][]> {
