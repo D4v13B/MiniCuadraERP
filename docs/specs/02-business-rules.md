@@ -41,13 +41,13 @@ Todos los roles tienen `ai:use` y `dashboard:read`. La matriz exacta está en `p
 | BR-SALES-002 | Solo se factura un pedido `confirmed`. El número de factura es consecutivo y **sin huecos** por empresa (`<prefijo>-<000001>`): se obtiene con `SELECT … FOR UPDATE` sobre `companies` dentro de la transacción de facturación, así que un rollback no consume número. |
 | BR-SALES-003 | Al facturar, en **una sola transacción**: se valida y descuenta el stock de la bodega del pedido, se registra el costo de venta al costo promedio, se crea la factura y se postean sus asientos. Si algo falla, no queda nada. |
 | BR-SALES-004 | Impuesto por línea: ITBMS 7 % por defecto (configurable por producto: 0, 7, 10, 15 %). Montos redondeados a 2 decimales por línea. |
-| BR-SALES-005 | Vencimiento = fecha de emisión + plazo del cliente (30 días por defecto); la cartera por edades usa esta fecha. |
+| BR-SALES-005 | Vencimiento = fecha de emisión + plazo del cliente (30 días por defecto); la cartera por edades usa esta fecha: tramos `current` (por vencer), `1-30`, `31-60`, `61-90` y `90+` días de vencida. |
 
 ## Contabilidad (ACC)
 | ID | Regla |
 |---|---|
 | BR-ACC-001 | Todo asiento debe cuadrar: Σ débitos = Σ créditos > 0, y cada línea tiene débito o crédito (no ambos). |
-| BR-ACC-002 | Un asiento `posted` es inmutable (trigger en BD). Se corrige con un asiento de reversa (`POST /accounting/journal-entries/:id/reverse`, que enlaza `reversal_of`). |
+| BR-ACC-002 | Un asiento `posted` es inmutable (trigger en BD). Se corrige con un asiento de reversa (`POST /accounting/journal-entries/:id/reverse`, que enlaza `reversal_of`). Solo se reversan asientos `manual`; los automáticos se corrigen desde su documento de origen. |
 | BR-ACC-003 | No se postea en un periodo `closed`. |
 | BR-ACC-004 | Asiento automático de factura: `Dr 1.1.03 CxC clientes (total) / Cr 4.1.01 Ingresos por ventas (subtotal) / Cr 2.1.04 ITBMS por pagar (impuesto)` y `Dr 5.1.01 Costo de ventas / Cr 1.1.05 Inventario` (costo). |
 | BR-ACC-005 | Plan de cuentas **unificado**: todas las empresas del tenant usan los mismos códigos NIIF para PYMES (clases 1–5), lo que permite comparar entre empresas. Las cuentas con `system_role` (AR, REVENUE, TAX_PAYABLE, COGS, INVENTORY, AP, INV_ADJUST) alimentan los asientos automáticos. |

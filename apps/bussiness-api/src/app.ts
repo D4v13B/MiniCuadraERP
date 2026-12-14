@@ -9,6 +9,10 @@ import { authRouter } from './modules/auth.js';
 import { thirdPartiesRouter } from './modules/third-parties.js';
 import { productsRouter } from './modules/products.js';
 import { adminRouter } from './modules/admin.js';
+import { inventoryRouter } from './modules/inventory.js';
+import { salesRouter } from './modules/sales.js';
+import { accountingRouter } from './modules/accounting.js';
+import { dashboardRouter } from './modules/dashboard.js';
 
 export function createApp() {
   const app = express();
@@ -22,7 +26,7 @@ export function createApp() {
   });
 
   app.use('/api/v1/auth', authRouter);
-  for (const r of [thirdPartiesRouter, productsRouter, adminRouter]) app.use('/api/v1', r);
+  for (const r of [thirdPartiesRouter, productsRouter, adminRouter, inventoryRouter, salesRouter, accountingRouter, dashboardRouter]) app.use('/api/v1', r);
 
   let spec: unknown;
   app.get('/api/v1/openapi.json', (_req, res) => {
