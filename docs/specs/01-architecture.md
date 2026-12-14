@@ -1,6 +1,6 @@
 # SPEC-01 — Arquitectura
 
-> Estado: **Aprobado** · Diagrama original: [`../architecture/original.png`](../architecture/original.png) · Diagrama final: [`../architecture/final.md`](../architecture/final.md)
+> Estado: **Aprobado** · Diagrama original: [`../architecture/original.png`](../architecture/original.png) · Diagrama final: `../architecture/final.md` (se publica en el PR de cierre)
 
 ## Principios
 1. **Una sola capa de negocio**: `bussiness-api` es la única que aplica reglas, permisos y escribe en la base. El frontend, el MCP, el orquestador IA y los clientes externos la consumen.

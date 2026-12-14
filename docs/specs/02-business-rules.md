@@ -1,6 +1,6 @@
 # SPEC-02 — Reglas de negocio
 
-> Formato: `ID · regla · verificación`. Toda regla se cumple en `bussiness-api`; ningún otro componente la reimplementa.
+> Formato: `ID · regla`. La verificación de cada regla es su `AC-*` en SPEC-05 (matriz de trazabilidad al final de ese documento). Toda regla se cumple en `bussiness-api`; ningún otro componente la reimplementa.
 
 ## Multi-tenant y contexto (TEN)
 | ID | Regla | Verificación |
@@ -13,16 +13,16 @@
 ## RBAC (RBAC)
 | ID | Regla |
 |---|---|
-| BR-RBAC-001 | Los permisos tienen la forma `modulo:recurso:acción` y se agrupan en roles: `admin`, `contador`, `vendedor`, `cajero`, `operador`. |
+| BR-RBAC-001 | Los permisos tienen la forma `modulo:acción` o `modulo:recurso:acción` (no hay comodines: `accounting:*` en esta spec es abreviatura de la lista explícita en `permissions.ts`) y se agrupan en roles: `admin`, `contador`, `vendedor`, `cajero`, `operador`. |
 | BR-RBAC-002 | Cada endpoint declara exactamente un permiso requerido. Si falta, responde `403 forbidden`. |
 | BR-RBAC-003 | Una API key tiene un subconjunto de los permisos de su creador, limitado a una empresa. |
 
 | Rol | Permisos clave |
 |---|---|
 | admin | todos |
-| contador | lectura de operación + `accounting:*`, `reports:read`, `audit:read` |
+| contador | lectura de operación + `accounting:*`, `reports:read`, `reports:sales`, `audit:read` |
 | vendedor | `third_parties:*`, `products:read`, `inventory:read`, `sales:order:*`, `sales:invoice:*`, `reports:sales` |
-| cajero | `third_parties:read`, `products:read`, `inventory:read`, `sales:order:write`, `sales:invoice:*` |
+| cajero | `third_parties:read`, `products:read`, `inventory:read`, `sales:order:read`, `sales:order:write`, `sales:invoice:*` |
 | operador | `products:*`, `inventory:*` |
 Todos los roles tienen `ai:use` y `dashboard:read`. La matriz exacta está en `packages/shared/src/permissions.ts`.
 
@@ -31,14 +31,14 @@ Todos los roles tienen `ai:use` y `dashboard:read`. La matriz exacta está en `p
 |---|---|
 | BR-INV-001 | Las existencias de un producto inventariable en una bodega **nunca** pueden quedar negativas. |
 | BR-INV-002 | Los movimientos son inmutables; las correcciones se hacen con un ajuste. |
-| BR-INV-003 | Las entradas recalculan el **costo promedio ponderado**: `(qty·avg + in_qty·in_cost) / (qty + in_qty)`. |
+| BR-INV-003 | Las entradas recalculan el **costo promedio ponderado** del producto a nivel empresa: `(qty·avg + in_qty·in_cost) / (qty + in_qty)`, donde `qty` es la existencia total del producto en todas las bodegas de la empresa. |
 | BR-INV-004 | Una entrada con costo genera el asiento `Dr Inventario / Cr Cuentas por pagar`; un ajuste genera `Inventario ↔ Ajustes de inventario` (gasto). |
 
 ## Ventas y facturación (SALES)
 | ID | Regla |
 |---|---|
-| BR-SALES-001 | Estados del pedido: `draft → confirmed → invoiced`; solo se puede cancelar un pedido `draft` o `confirmed`. |
-| BR-SALES-002 | Solo se factura un pedido `confirmed`. El número de factura es consecutivo y **sin huecos** por empresa (`<prefijo>-<000001>`). |
+| BR-SALES-001 | Estados del pedido: `draft → confirmed → invoiced`, o `cancelled` desde `draft`/`confirmed`. Un pedido facturado no se cancela. |
+| BR-SALES-002 | Solo se factura un pedido `confirmed`. El número de factura es consecutivo y **sin huecos** por empresa (`<prefijo>-<000001>`): se obtiene con `SELECT … FOR UPDATE` sobre `companies` dentro de la transacción de facturación, así que un rollback no consume número. |
 | BR-SALES-003 | Al facturar, en **una sola transacción**: se valida y descuenta el stock de la bodega del pedido, se registra el costo de venta al costo promedio, se crea la factura y se postean sus asientos. Si algo falla, no queda nada. |
 | BR-SALES-004 | Impuesto por línea: ITBMS 7 % por defecto (configurable por producto: 0, 7, 10, 15 %). Montos redondeados a 2 decimales por línea. |
 | BR-SALES-005 | Vencimiento = fecha de emisión + plazo del cliente (30 días por defecto); la cartera por edades usa esta fecha. |
@@ -47,7 +47,7 @@ Todos los roles tienen `ai:use` y `dashboard:read`. La matriz exacta está en `p
 | ID | Regla |
 |---|---|
 | BR-ACC-001 | Todo asiento debe cuadrar: Σ débitos = Σ créditos > 0, y cada línea tiene débito o crédito (no ambos). |
-| BR-ACC-002 | Un asiento `posted` es inmutable. Se corrige con un asiento de reversa. |
+| BR-ACC-002 | Un asiento `posted` es inmutable (trigger en BD). Se corrige con un asiento de reversa (`POST /accounting/journal-entries/:id/reverse`, que enlaza `reversal_of`). |
 | BR-ACC-003 | No se postea en un periodo `closed`. |
 | BR-ACC-004 | Asiento automático de factura: `Dr 1.1.03 CxC clientes (total) / Cr 4.1.01 Ingresos por ventas (subtotal) / Cr 2.1.04 ITBMS por pagar (impuesto)` y `Dr 5.1.01 Costo de ventas / Cr 1.1.05 Inventario` (costo). |
 | BR-ACC-005 | Plan de cuentas **unificado**: todas las empresas del tenant usan los mismos códigos NIIF para PYMES (clases 1–5), lo que permite comparar entre empresas. Las cuentas con `system_role` (AR, REVENUE, TAX_PAYABLE, COGS, INVENTORY, AP, INV_ADJUST) alimentan los asientos automáticos. |
@@ -56,7 +56,7 @@ Todos los roles tienen `ai:use` y `dashboard:read`. La matriz exacta está en `p
 ## Auditoría (AUD)
 | ID | Regla |
 |---|---|
-| BR-AUD-001 | Toda mutación registra en `audit_log`: actor, canal (`ui`, `api_key`, `mcp`, `ai`), acción, entidad, antes/después y `request_id`. |
+| BR-AUD-001 | Toda mutación registra en `audit_log`: actor, canal (`ui`, `api_key`, `mcp`, `ai`), acción, entidad, antes/después y `request_id`. Los canales `mcp`/`ai` solo se aceptan si la solicitud trae `X-Cuadra-Internal` con el `INTERNAL_SERVICE_TOKEN`; si no, el canal se deriva de la credencial (`ui` para JWT, `api_key` para API key). |
 | BR-AUD-002 | `audit_log` es *append-only*: el rol de aplicación no tiene `UPDATE` ni `DELETE`. |
 
 ## IA (AI)

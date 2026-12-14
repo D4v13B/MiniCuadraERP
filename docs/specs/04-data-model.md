@@ -54,15 +54,20 @@ erDiagram
 | `stock_levels` | `warehouse_id, product_id, quantity CHECK (quantity >= 0)` | empresa |
 | `stock_movements` | `id, …, type (in/out/adjust/sale), quantity (con signo), unit_cost, reference, source_id, created_by` | empresa |
 | `sales_orders` / `sales_order_lines` | `status, customer_id, warehouse_id, subtotal, tax, total` / `product_id, quantity, unit_price, tax_rate, line_subtotal, line_tax` | empresa |
-| `invoices` / `invoice_lines` | `number (único por empresa), issue_date, due_date, subtotal, tax, total, cost_total, status, journal_entry_id` | empresa |
+| `invoices` | `order_id (único), customer_id, number (único por empresa), issue_date, due_date, subtotal, tax, total, cost_total, status (issued/paid/void), journal_entry_id` | empresa |
+| `invoice_lines` | `invoice_id, product_id, description, quantity, unit_price, tax_rate, line_subtotal, line_tax, unit_cost` | empresa |
 | `accounts` | `id, …, code (único por empresa), name, type (asset/liability/equity/income/expense), system_role` | empresa |
 | `fiscal_periods` | `year, month, status (open/closed)` | empresa |
-| `journal_entries` | `number, date, description, source (manual/invoice/inventory), source_id, status (draft/posted)` | empresa |
+| `journal_entries` | `number, date, description, source (manual/invoice/inventory/reversal), source_id, status (draft/posted), reversal_of` | empresa |
 | `journal_lines` | `entry_id, account_id, debit, credit CHECK (debit>=0 AND credit>=0 AND (debit=0 OR credit=0))` | empresa |
 | `audit_log` | `user_id, channel, action, entity, entity_id, before jsonb, after jsonb, request_id, created_at` | empresa, append-only |
 | `ai_documents` / `ai_chunks` | `source, title` / `heading, content, embedding vector(1536)`, índice HNSW coseno; `tenant_id NULL` = global | global + tenant |
 | `ai_conversations` / `ai_messages` / `ai_tool_calls` | `user_id`, `role, content, citations` / `tool, args, status (pending/approved/rejected/executed/failed), result` | empresa + usuario |
 | `ai_usage` | `tenant_id, day, tokens` | tenant |
+
+## Inmutabilidad en BD
+- `journal_entries`: un trigger rechaza `UPDATE` sobre asientos `posted` y valida que cuadren al postear (BR-ACC-001/002).
+- `stock_movements` y `audit_log`: `cuadra_app` solo tiene `SELECT, INSERT` (sin `UPDATE/DELETE`) (BR-INV-002, BR-AUD-002).
 
 ## Políticas RLS (patrón)
 ```sql

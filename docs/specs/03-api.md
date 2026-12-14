@@ -41,7 +41,7 @@
 | POST | `/sales/orders/:id/confirm` · `/cancel` | `sales:order:write` | BR-SALES-001 |
 | POST | `/sales/orders/:id/invoice` | `sales:invoice:create` | BR-SALES-002/003 → factura + asientos |
 | GET | `/invoices` · `/invoices/:id` | `sales:invoice:read` | |
-| POST | `/invoices/:id/send` | `sales:invoice:read` | Envía la factura por SMTP |
+| POST | `/invoices/:id/send` | `sales:invoice:create` | Envía la factura por SMTP |
 
 ## Contabilidad y reportes
 | Método | Ruta | Permiso |
@@ -50,6 +50,7 @@
 | GET | `/accounting/journal-entries` · `/:id` | `accounting:read` |
 | POST | `/accounting/journal-entries` | `accounting:journal:write` (borrador) |
 | POST | `/accounting/journal-entries/:id/post` | `accounting:journal:post` |
+| POST | `/accounting/journal-entries/:id/reverse` | `accounting:journal:post` |
 | GET | `/accounting/periods` · POST `/accounting/periods/:id/close` | `accounting:read` / `accounting:period:close` |
 | GET | `/reports/trial-balance?from&to` | `reports:read` |
 | GET | `/reports/income-statement?from&to` | `reports:read` |
@@ -61,9 +62,11 @@
 | GET | `/audit-log` | `audit:read` |
 
 ## Módulos opcionales
-`GET /modules/:module` (`restaurant`, `projects`, `cooperative`): `403 module_not_in_plan` si no está en el plan; `501 module_not_implemented` si está.
+`GET /modules/:module` (permiso: `dashboard:read`; `restaurant`, `projects`, `cooperative`): `403 module_not_in_plan` si no está en el plan; `501 module_not_implemented` si está.
 
 ## Orquestador IA (`ai-orchestrator`, `http://localhost:4100/api/ai`)
+Todas requieren JWT válido y el permiso `ai:use`.
+
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/chat` | `{conversationId?, message}` → `text/event-stream` con eventos `conversation`, `citation`, `token`, `tool_call`, `tool_result`, `tool_proposed`, `done`, `error` |
