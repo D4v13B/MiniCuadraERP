@@ -166,3 +166,12 @@ Al rebasar la rama del PR #19 sobre `main`, el agente empujó con el rebase a me
 - Quedan como deuda (anotada en #13): el límite `products?limit=200` en el formulario y los timestamps sin zona.
 - Fuera de alcance (anotado en #13): tool MCP `update_sales_order`.
 
+### 4.2 Métricas actualizadas al cierre
+Las métricas de la sección 2.5 se tomaron antes del PR #24. Al cierre del proyecto:
+
+| Métrica | Valor |
+|---|---|
+| PRs | 12: #11, #12, #14 a #22 y #24. Todos revisados por `code-reviewer` |
+| Pruebas automatizadas | 151 (shared 8 · db 11 · api 49 · mcp 12 · ia 12 · frontend 59) |
+| Presentación | Cifras actualizadas a 151 pruebas y 12 PRs (issue #25). «7/10» y «99 hallazgos» siguen midiendo los PRs #11 a #21 |
+
