@@ -1,0 +1,26 @@
+{
+  "name": "mini-cuadra-erp",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.17.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup:env": "node scripts/setup-env.mjs",
+    "dev": "pnpm -r --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "db:migrate": "pnpm --filter @cuadra/db migrate",
+    "db:seed": "pnpm --filter @cuadra/db seed",
+    "db:reset": "pnpm --filter @cuadra/db reset",
+    "ai:ingest": "pnpm --filter @cuadra/ai-orchestrator ingest"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "tsx": "^4.19.2",
+    "vitest": "^3.0.5",
+    "@types/node": "^22.10.0"
+  }
+}
