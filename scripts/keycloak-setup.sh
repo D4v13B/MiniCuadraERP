@@ -3,7 +3,10 @@
 # La contraseña sale de KEYCLOAK_DEMO_PASSWORD en .env (generada por pnpm setup:env); no se versiona.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; source .env; set +a
+# Lee solo las variables necesarias (no ejecuta .env como script)
+getvar() { grep -E "^$1=" .env | head -1 | cut -d= -f2-; }
+KEYCLOAK_ADMIN_PASSWORD="$(getvar KEYCLOAK_ADMIN_PASSWORD)"; : "${KEYCLOAK_ADMIN_PASSWORD:?Ejecute pnpm setup:env}"
+KEYCLOAK_DEMO_PASSWORD="$(getvar KEYCLOAK_DEMO_PASSWORD)"; : "${KEYCLOAK_DEMO_PASSWORD:?Ejecute pnpm setup:env}"
 KC="docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh"
 $KC config credentials --server http://localhost:8081 --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null
 for email in admin@demo.pa contador@demo.pa vendedor@demo.pa; do
