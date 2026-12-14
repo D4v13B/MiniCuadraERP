@@ -1,0 +1,27 @@
+{
+  "name": "@cuadra/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "cuadra-mcp": "./src/stdio.ts" },
+  "exports": { "./client": "./src/api-client.ts" },
+  "scripts": {
+    "dev": "tsx watch src/http.ts",
+    "start": "tsx src/http.ts",
+    "stdio": "tsx src/stdio.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cuadra/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@cuadra/bussiness-api": "workspace:*",
+    "@cuadra/db": "workspace:*"
+  }
+}
