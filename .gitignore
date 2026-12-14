@@ -10,5 +10,6 @@ coverage/
 !.env.example
 .claude/settings.local.json
 docs/presentation/~$*
-apps/cuadra-user-guides/.vitepress/cache
-apps/cuadra-user-guides/.vitepress/dist
+**/.vitepress/cache
+**/.vitepress/dist
+*.tsbuildinfo
