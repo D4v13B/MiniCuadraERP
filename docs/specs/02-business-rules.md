@@ -56,7 +56,7 @@ Todos los roles tienen `ai:use` y `dashboard:read`. La matriz exacta está en `p
 ## Auditoría (AUD)
 | ID | Regla |
 |---|---|
-| BR-AUD-001 | Toda mutación registra en `audit_log`: actor, canal (`ui`, `api_key`, `mcp`, `ai`), acción, entidad, antes/después y `request_id`. Los canales `mcp`/`ai` solo se aceptan si la solicitud trae `X-Cuadra-Internal` con el `INTERNAL_SERVICE_TOKEN`; si no, el canal se deriva de la credencial (`ui` para JWT, `api_key` para API key). |
+| BR-AUD-001 | Toda mutación registra en `audit_log`: actor, canal (`ui`, `api_key`, `mcp`, `ai`), acción, entidad, antes/después y `request_id`. Los canales `mcp`/`ai` solo se aceptan si la solicitud trae `X-Cuadra-Internal` con el `INTERNAL_SERVICE_TOKEN`; si no, el canal se deriva de la credencial (`ui` para JWT, `api_key` para API key). Un cliente MCP externo por stdio no posee el token interno, así que sus acciones se auditan como `api_key`, la credencial real usada; el canal `mcp` lo marca solo el servidor MCP desplegado junto a la API. |
 | BR-AUD-002 | `audit_log` es *append-only*: el rol de aplicación no tiene `UPDATE` ni `DELETE`. |
 
 ## IA (AI)
