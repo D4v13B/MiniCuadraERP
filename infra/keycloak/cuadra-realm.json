@@ -1,0 +1,21 @@
+{
+  "realm": "cuadra",
+  "enabled": true,
+  "displayName": "CuadraERP (IdP de desarrollo)",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "clients": [
+    {
+      "clientId": "cuadra-erp",
+      "name": "CuadraERP",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4000/api/v1/auth/oidc/callback"],
+      "webOrigins": ["http://localhost:5173"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    }
+  ]
+}

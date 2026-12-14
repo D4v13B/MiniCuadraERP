@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 
-const GENERATED = ['DB_OWNER_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD', 'DB_APP_PASSWORD', 'JWT_SECRET', 'INTERNAL_SERVICE_TOKEN', 'OIDC_CLIENT_SECRET'];
+const GENERATED = ['DB_OWNER_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD', 'DB_APP_PASSWORD', 'JWT_SECRET', 'INTERNAL_SERVICE_TOKEN', 'KEYCLOAK_DEMO_PASSWORD'];
 const example = fs.readFileSync('.env.example', 'utf8');
 const current = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
 const have = Object.fromEntries(current.split('\n').filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
