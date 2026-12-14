@@ -1,0 +1,30 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: cuadra_owner
+          POSTGRES_PASSWORD: cuadra_owner
+          POSTGRES_DB: cuadra
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cuadra_owner -d cuadra" --health-interval 3s --health-retries 20
+    env:
+      JWT_SECRET: ci-secret-at-least-32-characters-long!!
+      INTERNAL_SERVICE_TOKEN: ci-internal-token
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate && pnpm db:seed
+      - run: pnpm typecheck
+      - run: pnpm test
