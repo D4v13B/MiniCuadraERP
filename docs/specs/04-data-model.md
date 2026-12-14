@@ -62,7 +62,7 @@ erDiagram
 | `journal_lines` | `entry_id, account_id, debit, credit CHECK (debit>=0 AND credit>=0 AND (debit=0 OR credit=0))` | empresa |
 | `audit_log` | `user_id, channel, action, entity, entity_id, before jsonb, after jsonb, request_id, created_at` | empresa, append-only |
 | `ai_documents` / `ai_chunks` | `source, title` / `heading, content, embedding vector(1536)`, índice HNSW coseno; `tenant_id NULL` = global | global + tenant |
-| `ai_conversations` / `ai_messages` / `ai_tool_calls` | `user_id`, `role, content, citations` / `tool, args, status (pending/approved/rejected/executed/failed), result` | empresa + usuario |
+| `ai_conversations` / `ai_messages` / `ai_tool_calls` | `user_id`, `channel` (`chat`/`voice`, por defecto `chat`; migración `003`, SPEC-08) / `role, content, citations` / `tool, args, status (pending/approved/rejected/executed/failed), result` | empresa + usuario |
 | `ai_usage` | `tenant_id, day, tokens` | tenant |
 
 ## Inmutabilidad en BD

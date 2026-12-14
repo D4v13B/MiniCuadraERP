@@ -7,6 +7,17 @@ import { aiAuth } from './auth.js';
 import { runChat, decideToolCall } from './chat.js';
 import { hitRateLimit, tokensUsedToday } from './limits.js';
 import { getProvider } from './llm.js';
+import {
+  createVoiceSession,
+  executeVoiceToolCall,
+  lookupSession,
+  saveVoiceTranscript,
+  TRANSCRIPT_GRACE_MS,
+  VoiceProviderError,
+  VoiceSessionInput,
+  VoiceToolCallInput,
+  VoiceTranscriptInput,
+} from './voice.js';
 
 const problem = (res: Response, status: number, code: string, detail: string) =>
   res.status(status).type('application/problem+json').json({ type: `https://cuadra.local/errors/${code}`, status, code, detail });
@@ -46,7 +57,7 @@ export function createAiApp() {
 
   r.get('/conversations', async (req, res) => {
     const rows = await withTenantTx({ tenantId: req.ai.tenantId, companyId: req.ai.companyId, userId: req.ai.userId }, (t) =>
-      t.execute(sql`SELECT id, title, created_at FROM ai_conversations ORDER BY created_at DESC LIMIT 30`),
+      t.execute(sql`SELECT id, title, channel, created_at FROM ai_conversations ORDER BY created_at DESC LIMIT 30`),
     );
     res.json({ data: rows.rows });
   });
@@ -54,7 +65,7 @@ export function createAiApp() {
   r.get('/conversations/:id', async (req, res) => {
     const ctx = { tenantId: req.ai.tenantId, companyId: req.ai.companyId, userId: req.ai.userId };
     const out = await withTenantTx(ctx, async (t) => {
-      const c = await t.execute(sql`SELECT id, title, created_at FROM ai_conversations WHERE id = ${req.params.id}`);
+      const c = await t.execute(sql`SELECT id, title, channel, created_at FROM ai_conversations WHERE id = ${req.params.id}`);
       if (!c.rowCount) return null;
       const m = await t.execute(sql`SELECT role, content, citations, created_at FROM ai_messages WHERE conversation_id = ${req.params.id} ORDER BY created_at`);
       const tc = await t.execute(sql`SELECT id, tool, args, status, result, created_at FROM ai_tool_calls WHERE conversation_id = ${req.params.id} ORDER BY created_at`);
@@ -72,6 +83,52 @@ export function createAiApp() {
       res.json(out);
     });
   }
+
+  // ---- Modo llamada (SPEC-08). aiAuth ya exigió ai:use (403) antes de tocar al proveedor.
+  /** BR-AI-004: las rutas de voz comparten el límite por minuto del chat. */
+  const voiceRateLimit = async (req: express.Request, res: Response) => {
+    const rl = await hitRateLimit(req.ai.userId);
+    if (!rl.allowed) problem(res, 429, 'rate_limited', `Máximo ${env.requestsPerMinute} solicitudes por minuto`);
+    return rl.allowed;
+  };
+  const sessionError = (res: Response, error: 404 | 409) =>
+    error === 404 ? problem(res, 404, 'not_found', 'Sesión de voz no encontrada') : problem(res, 409, 'invalid_state', 'La sesión de voz venció');
+
+  r.post('/voice/session', async (req, res) => {
+    const parsed = VoiceSessionInput.safeParse(req.body);
+    if (!parsed.success) return void problem(res, 400, 'validation_error', 'Se requiere el SDP offer');
+    if (!(await voiceRateLimit(req, res))) return;
+    if ((await tokensUsedToday(req.ai.tenantId)) >= env.dailyTokenLimit) return void problem(res, 429, 'rate_limited', 'Se alcanzó el límite diario de IA del tenant');
+    try {
+      res.status(201).json(await createVoiceSession(req.ai, parsed.data));
+    } catch (e) {
+      if (e instanceof VoiceProviderError) {
+        console.error('[ai] voz: proveedor', e.message);
+        return void problem(res, 502, 'voice_provider_error', 'No fue posible iniciar la llamada con el proveedor de voz');
+      }
+      throw e;
+    }
+  });
+
+  r.post('/voice/tool-call', async (req, res) => {
+    const parsed = VoiceToolCallInput.safeParse(req.body);
+    if (!parsed.success) return void problem(res, 400, 'validation_error', 'Solicitud de tool inválida');
+    if (!(await voiceRateLimit(req, res))) return;
+    const found = lookupSession(req.ai, parsed.data.sessionId, parsed.data.conversationId);
+    if ('error' in found) return void sessionError(res, found.error); // BR-AI-007 a: sesión vencida → no se ejecuta
+    res.json(await executeVoiceToolCall(req.ai, found.session, parsed.data));
+  });
+
+  r.post('/voice/transcript', async (req, res) => {
+    const parsed = VoiceTranscriptInput.safeParse(req.body);
+    if (!parsed.success) return void problem(res, 400, 'validation_error', 'Transcripción inválida');
+    if (!(await voiceRateLimit(req, res))) return;
+    // Margen corto tras el vencimiento para no perder los últimos turnos al colgar por tiempo
+    const found = lookupSession(req.ai, parsed.data.sessionId, parsed.data.conversationId, TRANSCRIPT_GRACE_MS);
+    if ('error' in found) return void sessionError(res, found.error);
+    await saveVoiceTranscript(req.ai, found.session, parsed.data);
+    res.status(204).end();
+  });
 
   r.get('/usage', async (req, res) => {
     res.json({ tokensToday: await tokensUsedToday(req.ai.tenantId), dailyLimit: env.dailyTokenLimit, requestsPerMinute: env.requestsPerMinute, provider: getProvider().name });

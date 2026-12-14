@@ -249,6 +249,8 @@ export const aiConversations = pgTable('ai_conversations', {
   companyId: companyId(),
   userId: uuid('user_id').notNull(),
   title: text('title').notNull(),
+  /** SPEC-08: 'chat' | 'voice' (migración 003). */
+  channel: text('channel').notNull().default('chat'),
   createdAt: createdAt(),
 });
 
