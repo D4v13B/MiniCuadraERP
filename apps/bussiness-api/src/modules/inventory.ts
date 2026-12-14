@@ -48,6 +48,8 @@ defineRoute(inventoryRouter, P, { method: 'get', path: '/inventory/movements', p
 /** BR-INV-001..004 — entradas, salidas y ajustes con su asiento contable. */
 defineRoute(inventoryRouter, P, { method: 'post', path: '/inventory/movements', permission: 'inventory:write', module: 'inventory', tag: 'Inventario', summary: 'Registrar entrada, salida o ajuste', body: InventoryMovementInput }, async ({ req, body }) =>
   tx(req, async (t) => {
+    // Orden de bloqueo uniforme (companies → products → stock_levels), igual que la facturación: evita deadlocks
+    await t.execute(sql`SELECT id FROM companies WHERE id = app_company_id() FOR UPDATE`);
     if (body.type !== 'adjust' && body.quantity < 0) throw badRequest('Para entradas y salidas la cantidad debe ser positiva');
     if (body.type === 'in' && body.unitCost === undefined) throw badRequest('Las entradas requieren unitCost');
     const delta = body.type === 'out' ? -body.quantity : body.quantity;

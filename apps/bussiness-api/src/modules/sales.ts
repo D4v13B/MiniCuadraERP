@@ -104,6 +104,8 @@ defineRoute(salesRouter, P, { method: 'post', path: '/sales/orders/:id/cancel', 
 defineRoute(salesRouter, P, { method: 'post', path: '/sales/orders/:id/invoice', permission: 'sales:invoice:create', module: 'sales', tag: 'Ventas', summary: 'Facturar pedido confirmado' }, async ({ req, params }) =>
   tx(req, async (t) => {
     const ctx = req.ctx;
+    // Orden de bloqueo uniforme: companies → sales_orders → products → stock_levels
+    await t.execute(sql`SELECT id FROM companies WHERE id = ${ctx.companyId} FOR UPDATE`);
     const order = (await loadOrder(t, params.id, true)) as Record<string, unknown> & { lines: Record<string, unknown>[] };
     if (order.status !== 'confirmed') throw conflict('invalid_state', `Solo se facturan pedidos confirmados (estado actual: ${order.status})`);
 
@@ -145,12 +147,13 @@ defineRoute(salesRouter, P, { method: 'post', path: '/sales/orders/:id/invoice',
       { role: 'COGS' as const, debit: costTotal },
       { role: 'INVENTORY' as const, credit: costTotal },
     ];
-    const entry = await postEntry(t, ctx, { date: issue, description: `Factura ${number} — ${cust.rows[0].name}`, source: 'invoice', sourceId: invoiceId, lines });
+    // Un pedido de total 0 (p. ej. obsequio de servicio) no genera asiento
+    const entry = total === 0 && costTotal === 0 ? null : await postEntry(t, ctx, { date: issue, description: `Factura ${number} — ${cust.rows[0].name}`, source: 'invoice', sourceId: invoiceId, lines });
 
-    await t.execute(sql`UPDATE invoices SET journal_entry_id = ${entry.id}, cost_total = ${costTotal} WHERE id = ${invoiceId}`);
+    await t.execute(sql`UPDATE invoices SET journal_entry_id = ${entry?.id ?? null}, cost_total = ${costTotal} WHERE id = ${invoiceId}`);
     await t.execute(sql`UPDATE sales_orders SET status = 'invoiced' WHERE id = ${params.id}`);
     await t.execute(sql`UPDATE companies SET next_invoice_number = next_invoice_number + 1 WHERE id = ${ctx.companyId}`);
-    await audit(t, ctx, 'invoice', 'invoice', invoiceId, { orderStatus: 'confirmed' }, { number, total, costTotal, journalEntryId: entry.id });
+    await audit(t, ctx, 'invoice', 'invoice', invoiceId, { orderStatus: 'confirmed' }, { number, total, costTotal, journalEntryId: entry?.id ?? null });
     return { id: invoiceId, number, issueDate: issue, dueDate: due, subtotal, tax, total, costTotal, journalEntry: entry };
   }),
 );
@@ -185,12 +188,13 @@ defineRoute(salesRouter, P, { method: 'post', path: '/invoices/:id/send', permis
   tx(req, async (t) => {
     const inv = await loadInvoice(t, params.id);
     if (!inv.customer_email) throw badRequest('El cliente no tiene email');
+    const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
     const money = (v: unknown) => `$${Number(v).toFixed(2)}`;
-    const rows = inv.lines.map((l) => `<tr><td>${l.description}</td><td align="right">${l.quantity}</td><td align="right">${money(l.unit_price)}</td><td align="right">${money(l.line_subtotal)}</td></tr>`).join('');
+    const rows = inv.lines.map((l) => `<tr><td>${esc(l.description)}</td><td align="right">${l.quantity}</td><td align="right">${money(l.unit_price)}</td><td align="right">${money(l.line_subtotal)}</td></tr>`).join('');
     await sendMail(
       String(inv.customer_email),
       `Factura ${inv.number} — ${inv.company_name}`,
-      `<h2>${inv.company_name}</h2><p>Factura <b>${inv.number}</b> · Emisión ${inv.issue_date} · Vence ${inv.due_date}</p>
+      `<h2>${esc(inv.company_name)}</h2><p>Factura <b>${inv.number}</b> · Emisión ${inv.issue_date} · Vence ${inv.due_date}</p>
        <table border="1" cellpadding="6" cellspacing="0"><tr><th>Descripción</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr>${rows}</table>
        <p>Subtotal ${money(inv.subtotal)} · ITBMS ${money(inv.tax)} · <b>Total ${money(inv.total)}</b></p>`,
     );

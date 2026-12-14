@@ -80,6 +80,8 @@ defineRoute(accountingRouter, P, { method: 'post', path: '/accounting/journal-en
   tx(req, async (t) => {
     const orig = (await loadEntry(t, params.id)) as Record<string, unknown> & { lines: Array<{ code: string; debit: number; credit: number }> };
     if (orig.status !== 'posted') throw conflict('invalid_state', 'Solo se reversan asientos posteados');
+    // Los asientos automáticos se corrigen desde su documento de origen (factura o inventario), no aquí
+    if (orig.source !== 'manual') throw conflict('invalid_state', `El asiento proviene de "${orig.source}"; corríjalo desde su documento de origen`);
     const done = await t.execute(sql`SELECT 1 FROM journal_entries WHERE reversal_of = ${params.id}`);
     if (done.rowCount) throw conflict('invalid_state', 'El asiento ya fue reversado');
     const rev = await postEntry(t, req.ctx, {
@@ -174,10 +176,12 @@ defineRoute(accountingRouter, P, { method: 'get', path: '/reports/receivables-ag
   tx(req, async (t) => {
     const r = await t.execute(sql`
       SELECT c.id AS customer_id, c.name AS customer,
-        sum(i.total) FILTER (WHERE current_date - i.issue_date <= 30)::float AS "d0_30",
-        sum(i.total) FILTER (WHERE current_date - i.issue_date BETWEEN 31 AND 60)::float AS "d31_60",
-        sum(i.total) FILTER (WHERE current_date - i.issue_date BETWEEN 61 AND 90)::float AS "d61_90",
-        sum(i.total) FILTER (WHERE current_date - i.issue_date > 90)::float AS "d90_plus",
+        -- BR-SALES-005: tramos por días de vencida (current_date - due_date)
+        sum(i.total) FILTER (WHERE i.due_date >= current_date)::float AS "current",
+        sum(i.total) FILTER (WHERE current_date - i.due_date BETWEEN 1 AND 30)::float AS "d1_30",
+        sum(i.total) FILTER (WHERE current_date - i.due_date BETWEEN 31 AND 60)::float AS "d31_60",
+        sum(i.total) FILTER (WHERE current_date - i.due_date BETWEEN 61 AND 90)::float AS "d61_90",
+        sum(i.total) FILTER (WHERE current_date - i.due_date > 90)::float AS "d90_plus",
         sum(i.total) FILTER (WHERE i.due_date < current_date)::float AS overdue,
         sum(i.total)::float AS total
       FROM invoices i JOIN third_parties c ON c.id = i.customer_id

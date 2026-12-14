@@ -52,7 +52,7 @@ async function resolveAccount(t: Tx, l: PostingLine): Promise<string> {
     : await t.execute(sql`SELECT id, is_postable FROM accounts WHERE code = ${l.accountCode ?? ''}`);
   const a = r.rows[0] as { id: string; is_postable: boolean } | undefined;
   if (!a) throw badRequest(`Cuenta no encontrada: ${l.role ?? l.accountCode}`);
-  if (!a.is_postable) throw badRequest(`La cuenta ${l.accountCode} es de agrupación y no admite movimientos`);
+  if (!a.is_postable) throw badRequest(`La cuenta ${l.accountCode ?? l.role} es de agrupación y no admite movimientos`);
   return a.id;
 }
 

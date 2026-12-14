@@ -154,7 +154,7 @@ AC-SALES-005  Cancelación
 AC-SALES-006  Vencimiento y cartera
   Dado un cliente con plazo de 30 días
   Cuando se le factura hoy
-  Entonces due_date = hoy + 30 y la factura aparece en el tramo "0-30" de la cartera por edades
+  Entonces due_date = hoy + 30 y la factura aparece en el tramo "current" (por vencer) de la cartera por edades
 
 AC-ACC-005  Reversa
   Dado un asiento posteado

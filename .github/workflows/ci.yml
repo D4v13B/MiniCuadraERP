@@ -11,16 +11,16 @@ jobs:
     services:
       postgres:
         image: pgvector/pgvector:pg16
-          mailpit:
-        image: axllent/mailpit:v1.21
-        ports: ["1026:1025", "8026:8025"]
-    env:
+        env:
           POSTGRES_USER: cuadra_owner
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: cuadra
         ports: ["5433:5432"]
         options: >-
           --health-cmd "pg_isready -U cuadra_owner -d cuadra" --health-interval 3s --health-retries 20
+      mailpit:
+        image: axllent/mailpit:v1.21
+        ports: ["1026:1025", "8026:8025"]
     env:
       DB_HOST: localhost
       DB_PORT: 5433
