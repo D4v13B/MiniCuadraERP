@@ -116,7 +116,7 @@ describe('Ventas y facturación (SALES)', () => {
 
     const aging = await contador.get('/api/v1/reports/receivables-aging');
     const row = aging.body.data.find((x: { customer_id: string }) => x.customer_id === c.id);
-    expect(row.d0_30).toBeGreaterThanOrEqual(214);
+    expect(row.current).toBeGreaterThanOrEqual(214); // emitida hoy ⇒ aún no vence
   });
 
   it('AC-SALES-003 atomicidad: sin stock no se crea factura y el consecutivo no avanza', async () => {
@@ -255,5 +255,30 @@ describe('Correo (SMTP)', () => {
     expect(r.body).toEqual({ sent: true, to: 'compras@ferreistmo.pa' });
     const mail = await fetch(`http://${process.env.SMTP_HOST ?? 'localhost'}:${process.env.MAILPIT_UI_PORT ?? 8026}/api/v1/search?query=${encodeURIComponent(inv.body.number)}`).then((x) => x.json());
     expect(mail.messages_count ?? mail.total).toBeGreaterThan(0);
+  });
+});
+
+describe('Correcciones de la revisión del PR #15', () => {
+  it('no se reversan asientos automáticos (BR-ACC-002)', async () => {
+    const auto = (await contador.get('/api/v1/accounting/journal-entries?source=invoice&limit=1')).body.data[0];
+    const r = await contador.post(`/api/v1/accounting/journal-entries/${auto.id}/reverse`);
+    expect(r.status).toBe(409);
+  });
+
+  it('movimientos e facturación concurrentes no generan deadlock', async () => {
+    const p = await newProduct(10, 5, 20);
+    const c = await customer();
+    const orders = await Promise.all([1, 2, 3].map(() => vendedor.post('/api/v1/sales/orders', { customerId: c.id, warehouseId: SEED.warehouseA, lines: [{ productId: p.id, quantity: 1 }] })));
+    for (const o of orders) await vendedor.post(`/api/v1/sales/orders/${o.body.id}/confirm`);
+    const results = await Promise.all([
+      ...orders.map((o) => vendedor.post(`/api/v1/sales/orders/${o.body.id}/invoice`)),
+      operador.post('/api/v1/inventory/movements', { type: 'in', warehouseId: SEED.warehouseA, productId: p.id, quantity: 5, unitCost: 6 }),
+      operador.post('/api/v1/inventory/movements', { type: 'out', warehouseId: SEED.warehouseA, productId: p.id, quantity: 2 }),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+    const nums = results.slice(0, 3).map((r) => Number(r.body.number.split('-').pop())).sort((a, b) => a - b);
+    expect(nums[1] - nums[0]).toBe(1);
+    expect(nums[2] - nums[1]).toBe(1);
+    expect((await operador.get(`/api/v1/inventory/stock?productId=${p.id}`)).body.data[0].quantity).toBe(20);
   });
 });
