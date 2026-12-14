@@ -1,0 +1,12 @@
+{
+  "name": "@cuadra/user-guides",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev docs --port 5174",
+    "build": "vitepress build docs",
+    "preview": "vitepress preview docs"
+  },
+  "devDependencies": { "vitepress": "^1.5.0" }
+}
