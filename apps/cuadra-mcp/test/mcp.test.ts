@@ -46,10 +46,10 @@ afterAll(async () => {
 });
 
 describe('cuadra-mcp (SPEC-06)', () => {
-  it('lista las 14 tools con anotaciones de solo lectura / destructiva', async () => {
+  it('lista las 17 tools con anotaciones de solo lectura / destructiva', async () => {
     const c = await client({ Authorization: `Bearer ${await token('admin@demo.pa')}` });
     const { tools } = await c.listTools();
-    expect(tools).toHaveLength(14);
+    expect(tools).toHaveLength(17);
     const inv = tools.find((t) => t.name === 'invoice_sales_order')!;
     expect(inv.annotations?.destructiveHint).toBe(true);
     expect(tools.find((t) => t.name === 'get_stock')!.annotations?.readOnlyHint).toBe(true);

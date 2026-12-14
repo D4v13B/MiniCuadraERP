@@ -14,6 +14,10 @@ export const AI_TOOL_POLICY = {
   get_income_statement: { permission: 'reports:read', readOnly: true },
   get_receivables_aging: { permission: 'reports:read', readOnly: true },
   get_dashboard_kpis: { permission: 'dashboard:read', readOnly: true },
+  // SPEC-08 / BR-FC-004: mismos permisos que sus endpoints
+  get_sales_forecast: { permission: 'reports:sales', readOnly: true },
+  get_stockout_forecast: { permission: 'inventory:read', readOnly: true },
+  get_cashflow_forecast: { permission: 'reports:read', readOnly: true },
   create_third_party: { permission: 'third_parties:write', readOnly: false },
   create_sales_order: { permission: 'sales:order:write', readOnly: false },
   confirm_sales_order: { permission: 'sales:order:write', readOnly: false },

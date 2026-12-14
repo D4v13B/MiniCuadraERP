@@ -13,7 +13,7 @@ describe('RBAC y política de tools', () => {
     expect(tools).toContain('invoice_sales_order');
   });
   it('admin tiene todas las tools', () => {
-    expect(allowedTools(permissionsForRole('admin')).length).toBe(14);
+    expect(allowedTools(permissionsForRole('admin')).length).toBe(17);
   });
   it('clasifica tools de escritura (BR-AI-002)', () => {
     expect(isWriteTool('create_third_party')).toBe(true);
