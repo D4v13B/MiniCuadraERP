@@ -156,6 +156,14 @@ AC-SALES-006  Vencimiento y cartera
   Cuando se le factura hoy
   Entonces due_date = hoy + 30 y la factura aparece en el tramo "current" (por vencer) de la cartera por edades
 
+AC-SALES-007  Edición de borrador
+  Dado un pedido "draft" con 1 línea
+  Cuando se edita con PATCH y otra cantidad/otra línea
+  Entonces las líneas se reemplazan, los totales se recalculan en el servidor
+  Y audit_log registra "update" con before y after
+  Y editar un pedido "confirmed" o "cancelled" responde 409 invalid_state
+  Y un usuario de otra empresa recibe 404
+
 AC-ACC-005  Reversa
   Dado un asiento posteado
   Cuando el contador lo reversa
@@ -187,7 +195,7 @@ AC-INT-001  Paridad de canales
 | BR-RBAC-001/002 | AC-RBAC-001, AC-RBAC-003, test unitario de la matriz de roles |
 | BR-RBAC-003 | AC-RBAC-002 |
 | BR-INV-001 | AC-INV-002 · BR-INV-002 → AC-AUD-002 · BR-INV-003/004 → AC-INV-001 |
-| BR-SALES-001 | AC-SALES-001, 004, 005 · BR-SALES-002/003 → AC-SALES-002, 003 · BR-SALES-004 → AC-SALES-002 + unit `calcLine` · BR-SALES-005 → AC-SALES-006 |
+| BR-SALES-001 | AC-SALES-001, 004, 005 · BR-SALES-002/003 → AC-SALES-002, 003 · BR-SALES-004 → AC-SALES-002 + unit `calcLine` · BR-SALES-005 → AC-SALES-006 · BR-SALES-006 → AC-SALES-007 |
 | BR-ACC-001 | AC-ACC-001 · BR-ACC-002 → AC-ACC-002, 005 · BR-ACC-003 → AC-ACC-003 · BR-ACC-004 → AC-SALES-002 · BR-ACC-005/006 → AC-ACC-004 |
 | BR-AUD-001 | AC-AUD-001, 003 · BR-AUD-002 → AC-AUD-002 |
 | BR-AI-001 | AC-AI-001, 003 · BR-AI-002 → AC-AI-002 · BR-AI-003 → AC-AI-004 · BR-AI-004 → AC-AI-005 · BR-AI-005 → AC-AI-006 |

@@ -42,6 +42,7 @@ Todos los roles tienen `ai:use` y `dashboard:read`. La matriz exacta está en `p
 | BR-SALES-003 | Al facturar, en **una sola transacción**: se valida y descuenta el stock de la bodega del pedido, se registra el costo de venta al costo promedio, se crea la factura y se postean sus asientos. Si algo falla, no queda nada. |
 | BR-SALES-004 | Impuesto por línea: ITBMS 7 % por defecto (configurable por producto: 0, 7, 10, 15 %). Montos redondeados a 2 decimales por línea. |
 | BR-SALES-005 | Vencimiento = fecha de emisión + plazo del cliente (30 días por defecto); la cartera por edades usa esta fecha: tramos `current` (por vencer), `1-30`, `31-60`, `61-90` y `90+` días de vencida. |
+| BR-SALES-006 | Solo un pedido `draft` es editable (cliente, bodega, notas y líneas). La edición **reemplaza** todas las líneas y el servidor recalcula los totales con las mismas reglas de BR-SALES-004; nunca se aceptan totales del cliente. Editar un pedido `confirmed`, `invoiced` o `cancelled` responde 409 `invalid_state`. Se audita con `before`/`after`. |
 
 ## Contabilidad (ACC)
 | ID | Regla |
