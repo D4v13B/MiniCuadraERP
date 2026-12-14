@@ -88,7 +88,7 @@ export interface Citation {
 }
 
 /** Recuperación top-k por coseno con RLS (globales + del tenant). */
-export async function retrieve(query: string, tenantId: string, k = 5, minScore = 0.3): Promise<Array<Citation & { content: string }>> {
+export async function retrieve(query: string, tenantId: string, k = 5, minScore = Number(process.env.AI_RAG_MIN_SCORE ?? (getProvider().name === 'openai' ? 0.45 : 0.3))): Promise<Array<Citation & { content: string }>> {
   const [v] = await getProvider().embed([query]);
   const rows = await withTenantTx({ tenantId }, (t) =>
     t.execute(sql`

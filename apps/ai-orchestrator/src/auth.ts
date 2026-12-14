@@ -40,8 +40,15 @@ export const aiAuth: RequestHandler = async (req, res, next) => {
   const headers: Record<string, string> = { Authorization: authorization };
   const company = req.header('x-company-id');
   if (company) headers['X-Company-Id'] = company;
-  const r = await fetch(`${env.apiBaseUrl}/api/v1/auth/me`, { headers });
-  const me = await r.json();
+  let r: Response;
+  let me: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    r = await fetch(`${env.apiBaseUrl}/api/v1/auth/me`, { headers, signal: AbortSignal.timeout(10_000) });
+    me = await r.json();
+  } catch {
+    res.status(502).type('application/problem+json').json(problem(502, 'api_unavailable', 'No se pudo validar la sesión con la API'));
+    return;
+  }
   if (!r.ok) {
     res.status(r.status).type('application/problem+json').json(me);
     return;

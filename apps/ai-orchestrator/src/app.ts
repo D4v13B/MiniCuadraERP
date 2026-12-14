@@ -33,11 +33,13 @@ export function createAiApp() {
 
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     const emit = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const abort = new AbortController();
+    res.on('close', () => abort.abort());
     try {
-      await runChat(req.ai, parsed.data, emit);
+      await runChat(req.ai, parsed.data, emit, abort.signal);
     } catch (e) {
       console.error('[ai] chat error', e);
-      emit('error', { code: 'ai_error', detail: 'No fue posible completar la respuesta del asistente' });
+      if (!abort.signal.aborted) emit('error', { code: 'ai_error', detail: 'No fue posible completar la respuesta del asistente' });
     }
     res.end();
   });
@@ -64,7 +66,8 @@ export function createAiApp() {
 
   for (const action of ['approve', 'reject'] as const) {
     r.post(`/tool-calls/:id/${action}`, async (req, res) => {
-      const out = await decideToolCall(req.ai, String(req.params.id), action === 'approve').catch(() => ({ error: 404 as const }));
+      if (!/^[0-9a-f-]{36}$/i.test(String(req.params.id))) return void problem(res, 404, 'not_found', 'Acción no encontrada');
+      const out = await decideToolCall(req.ai, String(req.params.id), action === 'approve');
       if ('error' in out) return void problem(res, out.error, out.error === 404 ? 'not_found' : 'invalid_state', out.error === 404 ? 'Acción no encontrada' : `La acción ya fue procesada (${(out as { status?: string }).status})`);
       res.json(out);
     });
@@ -75,5 +78,11 @@ export function createAiApp() {
   });
 
   app.use('/api/ai', r);
+  // F7: errores no controlados → problem+json sin detalles internos
+  app.use((err: unknown, _req: express.Request, res: Response, _next: express.NextFunction) => {
+    console.error('[ai] error no controlado', err);
+    if (!res.headersSent) problem(res, 502, 'ai_unavailable', 'El servicio de IA no está disponible en este momento');
+    else res.end();
+  });
   return app;
 }

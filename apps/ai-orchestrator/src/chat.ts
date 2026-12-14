@@ -4,10 +4,22 @@ import type { AiContext } from './auth.js';
 import { getProvider, type ChatMessage, type ToolSpec } from './llm.js';
 import { retrieve, type Citation } from './rag.js';
 import { callTool, listToolSpecs, withMcp } from './mcp-client.js';
-import { addTokens } from './limits.js';
+import { addTokens, tokensUsedToday } from './limits.js';
+import { Ajv, type ValidateFunction } from 'ajv';
 import { env } from './env.js';
 
 export type Emit = (event: string, data: unknown) => void;
+
+const ajv = new Ajv({ allErrors: false, strict: false });
+const validators = new Map<string, ValidateFunction>();
+function validatorFor(t: ToolSpec) {
+  if (!validators.has(t.name)) validators.set(t.name, ajv.compile(t.parameters));
+  return validators.get(t.name)!;
+}
+
+/** Neutraliza delimitadores para que un documento o un resultado no pueda "cerrar" el bloque de datos (F5). */
+const neutralize = (s: string) => s.replace(/<\/?\s*(documentacion|resultado)[^>]*>/gi, '[etiqueta removida]');
+const MAX_TOOL_CHARS = 6000;
 
 const ctxTx = (ai: AiContext) => ({ tenantId: ai.tenantId, companyId: ai.companyId, userId: ai.userId });
 
@@ -27,13 +39,13 @@ export function systemPrompt(ai: AiContext) {
 
 function docsBlock(cites: Array<Citation & { content: string }>) {
   if (!cites.length) return '';
-  return `<documentacion>\n${cites.map((c) => `[${c.n}] ${c.heading} (${c.source})\n${c.content}`).join('\n\n')}\n</documentacion>`;
+  return `<documentacion>\n${cites.map((c) => `[${c.n}] ${neutralize(c.heading)} (${c.source})\n${neutralize(c.content)}`).join('\n\n')}\n</documentacion>`;
 }
 
 /**
  * Turno de chat: RAG → LLM con tools filtradas → lectura vía MCP / escritura pendiente (SPEC-06).
  */
-export async function runChat(ai: AiContext, input: { conversationId?: string; message: string }, emit: Emit) {
+export async function runChat(ai: AiContext, input: { conversationId?: string; message: string }, emit: Emit, signal?: AbortSignal) {
   // 1) Conversación (RLS por usuario)
   const conversationId = await withTenantTx(ctxTx(ai), async (t) => {
     if (input.conversationId) {
@@ -73,29 +85,49 @@ export async function runChat(ai: AiContext, input: { conversationId?: string; m
     const permitted = new Set<string>(allowedTools(ai.permissions));
     const tools: ToolSpec[] = (await listToolSpecs(mcp)).filter((t) => permitted.has(t.name));
 
+    const byName = new Map(tools.map((t) => [t.name, t]));
     for (let iter = 0; iter < env.maxToolIterations; iter++) {
+      if (signal?.aborted) break; // F2: el cliente se desconectó
+      // F1: presupuesto diario verificado en cada iteración y tokens contabilizados al momento
+      if (iter > 0 && (await tokensUsedToday(ai.tenantId)) >= env.dailyTokenLimit) {
+        emit('error', { code: 'rate_limited', detail: 'Se alcanzó el límite diario de tokens de IA' });
+        break;
+      }
       let text = '';
       let calls: Array<{ id: string; name: string; arguments: string }> = [];
-      for await (const ev of getProvider().chat(messages, tools)) {
-        if (ev.type === 'token') {
-          text += ev.text;
-          emit('token', { text: ev.text });
-        } else if (ev.type === 'tool_calls') calls = ev.calls;
-        else if (ev.type === 'usage') tokens += ev.tokens;
+      let iterTokens = 0;
+      try {
+        for await (const ev of getProvider().chat(messages, tools, signal)) {
+          if (ev.type === 'token') {
+            text += ev.text;
+            emit('token', { text: ev.text });
+          } else if (ev.type === 'tool_calls') calls = ev.calls;
+          else if (ev.type === 'usage') iterTokens += ev.tokens;
+        }
+      } finally {
+        tokens += iterTokens;
+        await addTokens(ai.tenantId, iterTokens);
       }
       answer += text;
       if (!calls.length) break;
 
       messages.push({ role: 'assistant', content: text || null, tool_calls: calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) });
       for (const call of calls) {
-        let args: Record<string, unknown> = {};
+        if (!permitted.has(call.name) || !byName.has(call.name)) {
+          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'tool_not_allowed' }) });
+          continue;
+        }
+        // F3: argumentos JSON válidos y conformes al schema de la tool antes de proponer o ejecutar
+        let args: Record<string, unknown>;
         try {
           args = JSON.parse(call.arguments || '{}');
         } catch {
-          /* argumentos inválidos → objeto vacío; la API validará */
+          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'invalid_arguments', detail: 'JSON inválido' }) });
+          continue;
         }
-        if (!permitted.has(call.name)) {
-          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'tool_not_allowed' }) });
+        const validate = validatorFor(byName.get(call.name)!);
+        if (!validate(args)) {
+          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ error: 'invalid_arguments', detail: ajv.errorsText(validate.errors) }) });
           continue;
         }
         if (isWriteTool(call.name)) {
@@ -113,7 +145,8 @@ export async function runChat(ai: AiContext, input: { conversationId?: string; m
           emit('tool_call', { tool: call.name, args });
           const res = await callTool(mcp, call.name, args);
           emit('tool_result', { tool: call.name, ok: res.ok, preview: JSON.stringify(res.data).slice(0, 300) });
-          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(res.data).slice(0, 12_000) });
+          // F5/F9: el resultado entra delimitado como dato y acotado en tamaño
+          messages.push({ role: 'tool', tool_call_id: call.id, content: `<resultado>${neutralize(JSON.stringify(res.data)).slice(0, MAX_TOOL_CHARS)}</resultado>` });
         }
       }
     }
@@ -125,7 +158,6 @@ export async function runChat(ai: AiContext, input: { conversationId?: string; m
       INSERT INTO ai_messages (tenant_id, company_id, conversation_id, role, content, citations)
       VALUES (${ai.tenantId}, ${ai.companyId}, ${conversationId}, 'assistant', ${answer}, ${JSON.stringify(cites.map(({ content: _c, ...c }) => c))}::jsonb)`),
   );
-  await addTokens(ai.tenantId, tokens);
   emit('done', { conversationId, tokens, proposals });
 }
 
@@ -142,7 +174,14 @@ export async function decideToolCall(ai: AiContext, id: string, approve: boolean
   if ('error' in tc) return tc;
   if (!approve) return { id, status: 'rejected' };
 
-  const res = await withMcp({ authorization: ai.authorization, companyId: ai.companyId }, (mcp) => callTool(mcp, tc.tool, tc.args));
+  // F4: cualquier fallo de ejecución deja la acción en "failed" (nunca queda colgada en "approved")
+  let res: { ok: boolean; data: unknown };
+  try {
+    res = await withMcp({ authorization: ai.authorization, companyId: ai.companyId }, (mcp) => callTool(mcp, tc.tool, tc.args));
+  } catch (e) {
+    console.error('[ai] ejecución de tool', e);
+    res = { ok: false, data: { code: 'execution_failed', detail: 'No se pudo ejecutar la acción' } };
+  }
   const status = res.ok ? 'executed' : 'failed';
   await withTenantTx(ctxTx(ai), (t) => t.execute(sql`UPDATE ai_tool_calls SET status = ${status}, result = ${JSON.stringify(res.data)}::jsonb WHERE id = ${id}`));
   return { id, tool: tc.tool, status, result: res.data };

@@ -23,7 +23,7 @@ export type LlmEvent =
 /** ADR-07: interfaz de proveedor para poder cambiar de LLM sin tocar el orquestador. */
 export interface LlmProvider {
   name: string;
-  chat(messages: ChatMessage[], tools: ToolSpec[]): AsyncIterable<LlmEvent>;
+  chat(messages: ChatMessage[], tools: ToolSpec[], signal?: AbortSignal): AsyncIterable<LlmEvent>;
   embed(texts: string[]): Promise<number[][]>;
 }
 
@@ -31,15 +31,20 @@ export class OpenAiProvider implements LlmProvider {
   name = 'openai';
   private client = new OpenAI({ apiKey: env.openaiKey });
 
-  async *chat(messages: ChatMessage[], tools: ToolSpec[]): AsyncIterable<LlmEvent> {
-    const stream = await this.client.chat.completions.create({
+  async *chat(messages: ChatMessage[], tools: ToolSpec[], signal?: AbortSignal): AsyncIterable<LlmEvent> {
+    const stream = await this.client.chat.completions.create(
+      {
       model: env.chatModel,
       temperature: 0.2,
+      max_tokens: 900,
       stream: true,
       stream_options: { include_usage: true },
       messages: messages as never,
       ...(tools.length ? { tools: tools.map((t) => ({ type: 'function' as const, function: t })), tool_choice: 'auto' as const } : {}),
-    });
+      },
+      { signal },
+    );
+    let finish: string | null = null;
     const calls = new Map<number, { id: string; name: string; arguments: string }>();
     for await (const chunk of stream) {
       const delta = chunk.choices[0]?.delta;
@@ -51,9 +56,11 @@ export class OpenAiProvider implements LlmProvider {
         if (tc.function?.arguments) cur.arguments += tc.function.arguments;
         calls.set(tc.index, cur);
       }
+      if (chunk.choices[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
       if (chunk.usage) yield { type: 'usage', tokens: chunk.usage.total_tokens };
     }
-    if (calls.size) yield { type: 'tool_calls', calls: [...calls.values()] };
+    // Argumentos truncados por longitud no se ejecutan; máximo 5 tools en paralelo por iteración
+    if (calls.size && finish !== 'length') yield { type: 'tool_calls', calls: [...calls.values()].slice(0, 5) };
   }
 
   async embed(texts: string[]): Promise<number[][]> {
@@ -79,7 +86,7 @@ export class FakeProvider implements LlmProvider {
     });
   }
 
-  async *chat(messages: ChatMessage[], tools: ToolSpec[]): AsyncIterable<LlmEvent> {
+  async *chat(messages: ChatMessage[], tools: ToolSpec[], _signal?: AbortSignal): AsyncIterable<LlmEvent> {
     const last = messages[messages.length - 1];
     const has = (n: string) => tools.some((t) => t.name === n);
     if (last.role === 'user') {
