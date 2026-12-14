@@ -13,9 +13,13 @@ let mcpServer: Server;
 let mcpUrl: URL;
 let apiUrl: string;
 
+const tokens = new Map<string, string>();
 async function token(email: string) {
+  if (tokens.has(email)) return tokens.get(email)!;
   const r = await fetch(`${apiUrl}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: SEED.password }) });
-  return (await r.json()).accessToken as string;
+  const t = (await r.json()).accessToken as string;
+  tokens.set(email, t);
+  return t;
 }
 
 async function client(headers: Record<string, string>) {
@@ -115,5 +119,39 @@ describe('cuadra-mcp (SPEC-06)', () => {
     expect(Object.keys(pkg.dependencies)).not.toContain('pg');
     const src = fs.readdirSync(path.resolve(__dirname, '../src')).map((f) => fs.readFileSync(path.resolve(__dirname, '../src', f), 'utf8')).join('\n');
     expect(src).not.toMatch(/from ['"](@cuadra\/db|pg|drizzle-orm)/);
+  });
+});
+
+describe('Correcciones de la revisión del PR #16', () => {
+  it('un cliente externo no puede marcar el canal "ai" (sin token interno)', async () => {
+    const jwt = await token('vendedor@demo.pa');
+    const c = await client({ Authorization: `Bearer ${jwt}`, 'X-Cuadra-Channel': 'ai', 'X-Cuadra-Internal': 'adivinado' });
+    const r = parse((await c.callTool({ name: 'create_third_party', arguments: { name: 'Intento canal ai' } })) as never);
+    await c.close();
+    const admin = await token('admin@demo.pa');
+    const log = await fetch(`${apiUrl}/api/v1/audit-log?entity=third_party&limit=50`, { headers: { Authorization: `Bearer ${admin}` } }).then((x) => x.json());
+    expect(log.data.find((a: { entityId: string }) => a.entityId === r.id).channel).toBe('mcp');
+  });
+
+  it('uuid malformado es rechazado antes de llamar a la API', async () => {
+    const c = await client({ Authorization: `Bearer ${await token('vendedor@demo.pa')}` });
+    const r = await c.callTool({ name: 'confirm_sales_order', arguments: { orderId: '../../admin/api-keys' } }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }));
+    expect(r.isError).toBe(true);
+    await c.close();
+  });
+
+  it('aislamiento entre empresas vía MCP: vendedor de A no opera en B', async () => {
+    const c = await client({ Authorization: `Bearer ${await token('vendedor@demo.pa')}`, 'X-Company-Id': SEED.companyB });
+    const r = await c.callTool({ name: 'search_products', arguments: {} });
+    expect(r.isError).toBe(true);
+    expect(parse(r as never)).toMatchObject({ status: 403, code: 'company_not_allowed' });
+    await c.close();
+  });
+
+  it('errores de infraestructura no filtran detalles internos', async () => {
+    const { toolError } = await import('../src/server.js');
+    const out = toolError(new Error('connect ECONNREFUSED 10.0.0.5:4000'));
+    expect(out.content[0].text).not.toContain('10.0.0.5');
+    expect(JSON.parse(out.content[0].text).code).toBe('upstream_unavailable');
   });
 });
