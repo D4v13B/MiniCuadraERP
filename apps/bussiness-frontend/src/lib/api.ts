@@ -75,13 +75,15 @@ export function onSessionExpired(fn: Listener): () => void {
   return () => sessionListeners.delete(fn);
 }
 
-let refreshing: Promise<boolean> | null = null;
+/** 'ok' = renovado · 'rejected' = la API rechazó el refresh (cerrar sesión) · 'unavailable' = red/5xx (conservar sesión). */
+export type RefreshResult = 'ok' | 'rejected' | 'unavailable';
+let refreshing: Promise<RefreshResult> | null = null;
 
 /** Refresh único y compartido entre solicitudes concurrentes. */
-export function refreshTokens(): Promise<boolean> {
+export function refreshTokens(): Promise<RefreshResult> {
   if (refreshing) return refreshing;
   const rt = tokenStore.refresh;
-  if (!rt) return Promise.resolve(false);
+  if (!rt) return Promise.resolve('rejected');
   refreshing = (async () => {
     try {
       const res = await fetch(`${API_BASE}/auth/refresh`, {
@@ -89,13 +91,14 @@ export function refreshTokens(): Promise<boolean> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: rt }),
       });
-      if (!res.ok) return false;
+      if (res.status === 400 || res.status === 401 || res.status === 403) return 'rejected';
+      if (!res.ok) return 'unavailable';
       const t = (await res.json()) as Tokens;
-      if (!t.accessToken || !t.refreshToken) return false;
+      if (!t.accessToken || !t.refreshToken) return 'unavailable';
       tokenStore.set(t);
-      return true;
+      return 'ok';
     } catch {
-      return false;
+      return 'unavailable';
     } finally {
       refreshing = null;
     }
@@ -157,8 +160,10 @@ export async function rawFetch(url: string, opts: RequestOptions = {}): Promise<
     });
   let res = await doFetch();
   if (res.status === 401 && !opts.anonymous && tokenStore.refresh) {
-    if (await refreshTokens()) res = await doFetch();
-    else {
+    const r = await refreshTokens();
+    if (r === 'ok') res = await doFetch();
+    else if (r === 'rejected') {
+      // Solo un rechazo explícito del refresh cierra la sesión; una caída de red o un 5xx no
       tokenStore.clear();
       sessionListeners.forEach((fn) => fn());
     }
