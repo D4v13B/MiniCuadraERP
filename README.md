@@ -57,7 +57,7 @@ Otras URLs: API docs http://localhost:4000/docs · correos http://localhost:8026
 ```
 
 ## Guion de demo
-1. `vendedor@demo.pa`: pedido para *Ferretería Istmo* → Confirmar → **Facturar** (número FA-A-…, stock descontado).
+1. `pnpm db:reset && pnpm demo:data && pnpm ai:ingest`. Como `vendedor@demo.pa`: pedido confirmado de *Clínica San Fernando* → **Facturar** (FA-A-000015, stock descontado).
 2. `contador@demo.pa`: Libro diario → asiento de la factura (CxC / Ingresos / ITBMS y Costo / Inventario) → Balance de prueba cuadrado.
 3. Asistente: *«¿Cómo cierro el mes?»* → respuesta con citas de las guías (RAG).
 4. Asistente: *«¿Cuánto vendimos este mes?»* → usa la tool `get_dashboard_kpis` vía MCP.

@@ -21,3 +21,4 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - Guías de usuario VitePress por perfil y módulo (corpus del RAG).
 ### Fixed
 - Prompt de sistema del asistente verificado con OpenAI real: las escrituras generan la tarjeta de confirmación, no se sustituyen reportes sin permiso y las búsquedas usan palabras clave.
+- Datos de demo (`pnpm demo:data`), diagrama de arquitectura final, README completo, AI Development Log y presentación de 5 diapositivas con notas.
