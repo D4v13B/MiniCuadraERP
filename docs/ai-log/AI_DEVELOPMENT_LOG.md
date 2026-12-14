@@ -167,7 +167,7 @@ Al rebasar la rama del PR #19 sobre `main`, el agente empujó con el rebase a me
 - Fuera de alcance (anotado en #13): tool MCP `update_sales_order`.
 
 ### 4.2 Métricas actualizadas al cierre
-Las métricas de la sección 2.5 se tomaron antes de los PRs #22 y #24. Al cierre del proyecto:
+Las métricas de la sección 2.5 se tomaron antes del PR #24. Al cierre del proyecto:
 
 | Métrica | Valor |
 |---|---|
