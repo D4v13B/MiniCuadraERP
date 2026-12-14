@@ -276,3 +276,65 @@ export interface ApiKey {
 export interface ApiKeyCreated extends ApiKey {
   secret: string;
 }
+
+/* ------------------------- Predicciones (SPEC-08) ------------------------- */
+
+export type ForecastHorizon = 30 | 60 | 90;
+
+/** GET /reports/forecast/sales (BR-FC-001). `insufficientData` = menos de 14 días con ventas: sin proyección. */
+export interface SalesForecast {
+  horizon: ForecastHorizon;
+  productId: string | null;
+  /** `amount` (USD, sin producto) o `quantity` (unidades del producto). */
+  metric: 'amount' | 'quantity';
+  method: string;
+  confidence: number;
+  asOf: string;
+  insufficientData: boolean;
+  history: Array<{ date: string; value: number }>;
+  forecast: Array<{ date: string; value: number; low: number; high: number }>;
+  totals: { value: number; low: number; high: number };
+}
+
+export type StockForecastStatus = 'critical' | 'warning' | 'ok';
+
+export interface StockoutItem {
+  productId: string;
+  sku: string;
+  name: string;
+  stock: number;
+  avgDailyConsumption: number;
+  coverageDays: number | null;
+  stockoutDate: string | null;
+  reorderQty: number;
+  status: StockForecastStatus;
+}
+
+/** GET /reports/forecast/stockout (BR-FC-002). */
+export interface StockoutForecast {
+  asOf: string;
+  windowDays: number;
+  leadTimeDays: number;
+  safetyDays: number;
+  items: StockoutItem[];
+}
+
+export interface CashflowAmounts {
+  count: number;
+  amount: number;
+  expected: number;
+}
+
+/** GET /reports/forecast/cashflow (BR-FC-003). Siempre estimado: no hay registro de pagos. */
+export interface CashflowForecast {
+  asOf: string;
+  estimated: true;
+  note: string;
+  probabilityTable: Array<{ fromDays: number; toDays: number | null; probability: number }>;
+  weeks: Array<CashflowAmounts & { weekStart: string; weekEnd: string }>;
+  beyond: CashflowAmounts;
+  overdue: CashflowAmounts & {
+    buckets: Array<{ range: string; count: number; amount: number; probability: number; expected: number }>;
+  };
+  totals: { amount: number; expected: number };
+}

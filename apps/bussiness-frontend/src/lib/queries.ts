@@ -51,7 +51,7 @@ export function useDebounced<T>(value: T, ms = 300): T {
 /** Rutas a invalidar tras cada tipo de escritura (también usado por el asistente IA). */
 export const INVALIDATES = {
   thirdParties: ['/third-parties', '/dashboard', '/reports/receivables-aging'],
-  products: ['/products', '/inventory', '/reports/inventory-valuation', '/dashboard'],
+  products: ['/products', '/inventory', '/reports/inventory-valuation', '/reports/forecast/stockout', '/dashboard'],
   inventory: ['/inventory', '/products', '/reports', '/dashboard', '/accounting'],
   orders: ['/sales/orders', '/dashboard'],
   invoices: ['/sales/orders', '/invoices', '/inventory', '/products', '/accounting', '/reports', '/dashboard', '/third-parties'],
