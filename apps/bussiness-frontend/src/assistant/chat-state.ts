@@ -29,6 +29,8 @@ export interface Proposal {
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
+  /** 'voice' = propuesta registrada durante una llamada (SPEC-08). */
+  channel?: 'chat' | 'voice';
   text: string;
   streaming?: boolean;
   citations: Citation[];
