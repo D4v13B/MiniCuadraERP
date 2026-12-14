@@ -10,3 +10,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 - `@cuadra/db`: migraciones SQL con RLS (falla cerrada), triggers contables, funciones `SECURITY DEFINER` de autenticación, seed demo con plan de cuentas NIIF.
 - CI en GitHub Actions con Postgres real.
 - `bussiness-api`: login JWT + refresh rotativo, API keys acotadas, contexto multiempresa (`X-Company-Id`), RBAC por ruta, auditoría por canal, terceros, productos, módulos opcionales, OpenAPI 3.1 + Swagger UI.
+- Inventario: entradas, salidas y ajustes con costo promedio ponderado y asiento automático; kardex y valorización.
+- Ventas: pedidos → confirmación → facturación atómica (stock + factura + asientos + consecutivo sin huecos), cancelación y envío por correo.
+- Contabilidad: asientos manuales en borrador, posteo numerado, reversa, cierre de periodos; balance de prueba, estado de resultados, estado de situación y cartera por edades.
+- Dashboard de KPIs y resumen de ventas.

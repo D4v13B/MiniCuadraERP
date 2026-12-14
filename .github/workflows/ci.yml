@@ -11,7 +11,10 @@ jobs:
     services:
       postgres:
         image: pgvector/pgvector:pg16
-        env:
+          mailpit:
+        image: axllent/mailpit:v1.21
+        ports: ["1026:1025", "8026:8025"]
+    env:
           POSTGRES_USER: cuadra_owner
           POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: cuadra
