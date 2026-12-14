@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,6 +8,8 @@ const AI_URL = process.env.VITE_AI_PROXY ?? 'http://localhost:4100';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Lee las VITE_* del .env de la raíz del monorepo (Vite solo expone al navegador las variables con prefijo VITE_)
+  envDir: fileURLToPath(new URL('../..', import.meta.url)),
   build: {
     rollupOptions: {
       output: {
