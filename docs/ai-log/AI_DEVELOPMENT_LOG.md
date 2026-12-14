@@ -158,5 +158,11 @@ Al rebasar la rama del PR #19 sobre `main`, el agente empujó con el rebase a me
   - `PATCH` en la API y formulario compartido en la UI.
   - Verificado con Playwright en el navegador.
 - Error de la IA en esta sesión: al ejecutar `prettier` sin config del repo se reformateó todo `SalesPages.tsx` (+668 líneas). Se detectó en el `git diff --stat`, se revirtió y se aplicaron solo los cambios necesarios.
+- Revisión del PR #24 por el agente `code-reviewer`: **APPROVE** con 6 hallazgos de severidad baja. Se corrigieron 4 antes del merge:
+  - regex de `parseTs` que tomaba el día de una fecha pura como offset (+ test);
+  - auditoría sin `notes` ni detalle de líneas;
+  - falta del caso 409 en `invoiced`. El primer intento usaba un producto sin stock, así que la factura habría fallado y el test no probaba el estado; la IA lo detectó y usó un producto con stock;
+  - conservación del precio guardado al editar, documentada en BR-SALES-006.
+  - Quedan como deuda: el límite `products?limit=200` en el formulario y los timestamps sin zona.
 - Fuera de alcance (anotado en #13): tool MCP `update_sales_order`.
 

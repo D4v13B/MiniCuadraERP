@@ -187,6 +187,9 @@ describe('Ventas y facturación (SALES)', () => {
     expect(row).toBeTruthy();
     expect(row.before.total).toBe(107);
     expect(row.after.total).toBe(262.15);
+    expect(row.after.notes).toBe('Editado');
+    expect(row.after.lines).toEqual([{ productId: a.id, quantity: 2, unitPrice: 100 }, { productId: b.id, quantity: 3, unitPrice: 15 }]);
+    expect(row.before.lines).toEqual([{ productId: a.id, quantity: 1, unitPrice: 100 }]);
 
     // Otra empresa: RLS → 404
     const otra = await as('vendedor.b@demo.pa', SEED.companyB);
@@ -202,6 +205,17 @@ describe('Ventas y facturación (SALES)', () => {
     await vendedor.post(`/api/v1/sales/orders/${o.body.id}/cancel`);
     expect((await vendedor.patch(`/api/v1/sales/orders/${o.body.id}`, body)).status).toBe(409);
     expect((await vendedor.get(`/api/v1/sales/orders/${o.body.id}`)).body.total).toBe(262.15);
+
+    // Facturado: 409
+    const s = await newProduct(10, 5, 5);
+    const fb = { customerId: c.id, warehouseId: SEED.warehouseA, lines: [{ productId: s.id, quantity: 1 }] };
+    const f = await vendedor.post('/api/v1/sales/orders', fb);
+    await vendedor.post(`/api/v1/sales/orders/${f.body.id}/confirm`);
+    expect((await vendedor.post(`/api/v1/sales/orders/${f.body.id}/invoice`)).status).toBe(201);
+    expect((await vendedor.get(`/api/v1/sales/orders/${f.body.id}`)).body.status).toBe('invoiced');
+    const r3 = await vendedor.patch(`/api/v1/sales/orders/${f.body.id}`, fb);
+    expect(r3.status).toBe(409);
+    expect(r3.body.code).toBe('invalid_state');
   });
 });
 

@@ -107,8 +107,14 @@ defineRoute(salesRouter, P, { method: 'patch', path: '/sales/orders/:id', permis
     await t.execute(sql`DELETE FROM sales_order_lines WHERE order_id = ${params.id}`);
     await insertLines(t, req.ctx, params.id, lines);
     await audit(t, req.ctx, 'update', 'sales_order', params.id,
-      { customerId: prev.customer_id, warehouseId: prev.warehouse_id, total: n(prev.total), lines: prev.lines.length },
-      { customerId: body.customerId, warehouseId: body.warehouseId, total, lines: lines.length });
+      {
+        customerId: prev.customer_id, warehouseId: prev.warehouse_id, notes: prev.notes ?? null, total: n(prev.total),
+        lines: prev.lines.map((l) => ({ productId: l.product_id, quantity: n(l.quantity), unitPrice: n(l.unit_price) })),
+      },
+      {
+        customerId: body.customerId, warehouseId: body.warehouseId, notes: body.notes ?? null, total,
+        lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })),
+      });
     return present(await loadOrder(t, params.id));
   }),
 );

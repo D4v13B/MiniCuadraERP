@@ -35,7 +35,7 @@ export function parseTs(v: string): Date {
     .trim()
     .replace(' ', 'T')
     .replace(/(\.\d{3})\d+/, '$1')
-    .replace(/([+-]\d{2})$/, '$1:00');
+    .replace(/(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/, '$1$2:00');
   return new Date(iso);
 }
 

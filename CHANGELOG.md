@@ -23,5 +23,6 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). V
 
 ### Fixed
 - Las fechas con hora de Postgres (`2026-12-14 14:20:19.68664+00`) se mostraban sin formatear: `parseTs` normaliza offset y fracción (#23).
+- `parseTs` ya no confunde el día de una fecha pura (`2026-12-14`) con un offset; la auditoría de la edición de pedidos registra notas y detalle de líneas; test del 409 en pedidos facturados (revisión del PR #24).
 - Prompt de sistema del asistente verificado con OpenAI real: las escrituras generan la tarjeta de confirmación, no se sustituyen reportes sin permiso y las búsquedas usan palabras clave.
 - Datos de demo (`pnpm demo:data`), diagrama de arquitectura final, README completo, AI Development Log y presentación de 5 diapositivas con notas.
