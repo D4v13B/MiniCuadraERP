@@ -4,7 +4,7 @@ import { ListQuery, ThirdPartyInput, ThirdPartyPatch } from '@cuadra/shared';
 import { defineRoute, newRouter } from '../lib/route.js';
 import { tx } from '../lib/context.js';
 import { audit } from '../lib/audit.js';
-import { notFound } from '../lib/errors.js';
+import { badRequest, notFound } from '../lib/errors.js';
 import { z } from 'zod';
 
 export const thirdPartiesRouter = newRouter();
@@ -44,6 +44,7 @@ defineRoute(thirdPartiesRouter, P, { method: 'patch', path: '/third-parties/:id'
   tx(req, async (t) => {
     const [before] = await t.select().from(thirdParties).where(eq(thirdParties.id, params.id));
     if (!before) throw notFound('Tercero');
+    if (Object.keys(body).length === 0) throw badRequest('Envíe al menos un campo para actualizar');
     const [row] = await t.update(thirdParties).set(body).where(eq(thirdParties.id, params.id)).returning();
     await audit(t, req.ctx, 'update', 'third_party', row.id, before, row);
     return row;

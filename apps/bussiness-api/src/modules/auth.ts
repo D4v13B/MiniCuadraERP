@@ -1,18 +1,29 @@
 import { rateLimit } from 'express-rate-limit';
-import { verify } from '@node-rs/argon2';
+import { verify, hash } from '@node-rs/argon2';
+
+let dummy: Promise<string> | undefined;
+const dummyHash = () => (dummy ??= hash('cuadra-dummy-password-for-timing'));
 import { getDb, sql } from '@cuadra/db';
 import { LoginInput, RefreshInput, MODULES } from '@cuadra/shared';
 import { defineRoute, newRouter } from '../lib/route.js';
 import { env } from '../env.js';
 import { randomToken, sha256, signAccessToken } from '../lib/jwt.js';
-import { unauthorized } from '../lib/errors.js';
+import { AppError, unauthorized } from '../lib/errors.js';
 import { withTenantTx } from '@cuadra/db';
 
 export const authRouter = newRouter();
 const P = '/api/v1/auth';
 
 // SEC-08: 10 intentos/min por IP
-authRouter.use('/login', rateLimit({ windowMs: 60_000, limit: Number(process.env.LOGIN_RATE_LIMIT ?? 10), standardHeaders: true, legacyHeaders: false }));
+const limiter = rateLimit({
+  windowMs: 60_000,
+  limit: Number(process.env.LOGIN_RATE_LIMIT ?? 10),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, _res, next) => next(new AppError(429, 'rate_limited', 'Demasiados intentos; espere un minuto')),
+});
+authRouter.use('/login', limiter);
+authRouter.use('/refresh', limiter);
 
 export async function issueTokens(user: { id: string; tenantId: string; email: string }) {
   const accessToken = await signAccessToken({ sub: user.id, tid: user.tenantId, email: user.email }, env.jwtSecret, env.accessTtl);
@@ -25,8 +36,9 @@ export async function issueTokens(user: { id: string; tenantId: string; email: s
 defineRoute(authRouter, P, { method: 'post', path: '/login', permission: null, tag: 'Auth', summary: 'Login con email y contraseña', body: LoginInput, status: 200 }, async ({ body }) => {
   const r = await getDb().execute(sql`SELECT * FROM auth_find_user(${body.email})`);
   const u = r.rows[0] as { id: string; tenant_id: string; name: string; password_hash: string | null; active: boolean } | undefined;
-  // Mismo mensaje para usuario inexistente o clave incorrecta (no enumerar usuarios)
-  if (!u || !u.active || !u.password_hash || !(await verify(u.password_hash, body.password))) throw unauthorized('Email o contraseña incorrectos');
+  // Mismo mensaje y mismo costo (argon2 siempre se ejecuta) para no permitir enumerar usuarios
+  const ok = await verify(u?.password_hash ?? (await dummyHash()), body.password).catch(() => false);
+  if (!u || !u.active || !u.password_hash || !ok) throw unauthorized('Email o contraseña incorrectos');
   const tokens = await issueTokens({ id: u.id, tenantId: u.tenant_id, email: body.email.toLowerCase() });
   return { ...tokens, user: { id: u.id, email: body.email.toLowerCase(), name: u.name } };
 });

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const uuid = z.string().uuid();
-const money = z.coerce.number().finite().nonnegative().multipleOf(0.0001);
+const money = z.coerce.number().finite().nonnegative().max(999_999_999).multipleOf(0.0001);
 const qty = z.coerce.number().finite().positive();
 
 export const LoginInput = z.object({ email: z.string().email(), password: z.string().min(1) });

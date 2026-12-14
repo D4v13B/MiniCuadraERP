@@ -12,7 +12,7 @@
 |---|---|---|---|
 | POST | `/auth/login` | público | `{email,password}` → `{accessToken, refreshToken, user}` |
 | POST | `/auth/refresh` | público | Rota el refresh token |
-| POST | `/auth/logout` | autenticado | Revoca el refresh token |
+| POST | `/auth/logout` | refresh token | Revoca el refresh token (el refresh token es la credencial) |
 | GET | `/auth/me` | autenticado | Usuario, empresas, rol y permisos en la empresa activa, módulos del plan |
 | GET | `/auth/oidc/login` · `/auth/oidc/callback` | público | SSO OIDC (code + PKCE) |
 | GET/POST/DELETE | `/admin/api-keys` | `admin:api_keys` | Gestión de API keys (el secreto se muestra una sola vez) |

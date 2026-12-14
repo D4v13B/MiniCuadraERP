@@ -1,17 +1,28 @@
 import '@cuadra/db'; // carga .env de la raíz
+import { randomBytes } from 'node:crypto';
 
-function req(name: string, fallback?: string): string {
-  const v = process.env[name] ?? fallback;
-  if (!v) throw new Error(`Falta la variable de entorno ${name}`);
-  return v;
+const isProd = process.env.NODE_ENV === 'production';
+
+/** Secreto obligatorio: en desarrollo/test se genera uno aleatorio por proceso si falta (nunca un valor fijo). */
+function secret(name: string, minLength = 32): string {
+  const v = process.env[name];
+  if (v) {
+    if (v.length < minLength) throw new Error(`${name} debe tener al menos ${minLength} caracteres`);
+    return v;
+  }
+  if (isProd) throw new Error(`Falta la variable de entorno ${name}`);
+  const generated = randomBytes(32).toString('hex');
+  process.env[name] = generated; // visible para pruebas del mismo proceso
+  console.warn(`⚠ ${name} no definida: se generó un valor aleatorio temporal (ejecute pnpm setup:env)`);
+  return generated;
 }
 
 export const env = {
   port: Number(process.env.API_PORT ?? 4000),
-  jwtSecret: req('JWT_SECRET', process.env.NODE_ENV === 'production' ? undefined : 'dev-secret-change-me-at-least-32-chars!!'),
+  jwtSecret: secret('JWT_SECRET'),
   accessTtl: process.env.JWT_ACCESS_TTL ?? '15m',
   refreshDays: Number(process.env.JWT_REFRESH_TTL_DAYS ?? 7),
-  internalToken: process.env.INTERNAL_SERVICE_TOKEN ?? 'dev-internal-token',
+  internalToken: secret('INTERNAL_SERVICE_TOKEN'),
   frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
   smtp: {
     host: process.env.SMTP_HOST ?? 'localhost',

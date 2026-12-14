@@ -4,7 +4,7 @@ import { ListQuery, ProductInput, ProductPatch } from '@cuadra/shared';
 import { defineRoute, newRouter } from '../lib/route.js';
 import { tx } from '../lib/context.js';
 import { audit } from '../lib/audit.js';
-import { notFound } from '../lib/errors.js';
+import { badRequest, notFound } from '../lib/errors.js';
 
 export const productsRouter = newRouter();
 const P = '/api/v1';
@@ -43,6 +43,7 @@ defineRoute(productsRouter, P, { method: 'patch', path: '/products/:id', permiss
   tx(req, async (t) => {
     const [before] = await t.select().from(products).where(eq(products.id, params.id));
     if (!before) throw notFound('Producto');
+    if (Object.keys(body).length === 0) throw badRequest('Envíe al menos un campo para actualizar');
     const patch: Record<string, unknown> = { ...body };
     if (body.unitPrice !== undefined) patch.unitPrice = String(body.unitPrice);
     if (body.taxRate !== undefined) patch.taxRate = String(body.taxRate);

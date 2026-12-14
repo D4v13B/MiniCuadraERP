@@ -31,6 +31,7 @@ function fromPg(err: { code?: string; message?: string; constraint?: string }): 
   if (err.code === '23505') return new AppError(409, 'conflict', `Registro duplicado (${err.constraint ?? 'único'})`);
   if (err.code === '23514' && err.constraint?.includes('stock_levels')) return new AppError(409, 'insufficient_stock', 'Existencias insuficientes');
   if (err.code === '23503') return new AppError(400, 'validation_error', 'Referencia inválida');
+  if (err.code === '22003') return new AppError(400, 'validation_error', 'Valor numérico fuera de rango');
   if (err.code === '22P02') return new AppError(400, 'validation_error', 'Identificador inválido');
   return null;
 }

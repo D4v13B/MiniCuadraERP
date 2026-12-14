@@ -20,7 +20,8 @@ function safeEqual(a: string, b: string) {
  * BR-TEN-002, BR-RBAC-003, BR-AUD-001 (canal), SEC-02/03/05.
  */
 export const authenticate: RequestHandler = async (req, res, next) => {
-  const requestId = req.header('x-request-id') ?? crypto.randomUUID();
+  const incoming = req.header('x-request-id');
+  const requestId = incoming && /^[A-Za-z0-9._-]{1,64}$/.test(incoming) ? incoming : crypto.randomUUID();
   res.setHeader('x-request-id', requestId);
 
   let userId: string;
