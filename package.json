@@ -15,7 +15,8 @@
     "db:migrate": "pnpm --filter @cuadra/db migrate",
     "db:seed": "pnpm --filter @cuadra/db seed",
     "db:reset": "pnpm --filter @cuadra/db reset",
-    "ai:ingest": "pnpm --filter @cuadra/ai-orchestrator ingest"
+    "ai:ingest": "pnpm --filter @cuadra/ai-orchestrator ingest",
+    "demo:data": "pnpm --filter @cuadra/bussiness-api exec tsx scripts/demo-data.ts"
   },
   "devDependencies": {
     "typescript": "^5.7.2",
