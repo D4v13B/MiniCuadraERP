@@ -8,7 +8,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ThirdPartiesPage } from './pages/ThirdPartiesPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { KardexPage, MovementPage, StockPage, ValuationPage } from './pages/InventoryPages';
-import { InvoiceDetailPage, InvoicesPage, NewOrderPage, OrderDetailPage, OrdersPage } from './pages/SalesPages';
+import { EditOrderPage, InvoiceDetailPage, InvoicesPage, NewOrderPage, OrderDetailPage, OrdersPage } from './pages/SalesPages';
 import { AccountsPage, JournalEntryPage, JournalPage, NewJournalEntryPage, PeriodsPage } from './pages/AccountingPages';
 import { AgingPage, BalanceSheetPage, IncomeStatementPage, SalesSummaryPage, TrialBalancePage } from './pages/ReportsPages';
 import { ApiKeysPage, AuditPage, ComingSoonPage, NotFoundPage } from './pages/AdminPages';
@@ -33,6 +33,7 @@ export function App() {
         <Route path="ventas/pedidos" element={guard('sales:order:read', <OrdersPage />)} />
         <Route path="ventas/pedidos/nuevo" element={guard('sales:order:write', <NewOrderPage />)} />
         <Route path="ventas/pedidos/:id" element={guard('sales:order:read', <OrderDetailPage />)} />
+        <Route path="ventas/pedidos/:id/editar" element={guard('sales:order:write', <EditOrderPage />)} />
         <Route path="ventas/facturas" element={guard('sales:invoice:read', <InvoicesPage />)} />
         <Route path="ventas/facturas/:id" element={guard('sales:invoice:read', <InvoiceDetailPage />)} />
 

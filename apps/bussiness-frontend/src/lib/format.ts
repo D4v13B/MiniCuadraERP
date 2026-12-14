@@ -26,18 +26,31 @@ export function formatPercent(v: unknown): string {
   return percentFmt.format(toNumber(v));
 }
 
+/**
+ * Parsea timestamps tal como los devuelve Postgres ("2026-12-14 14:20:19.68664+00"):
+ * espacio → "T", offset "+HH" → "+HH:00" y fracción a 3 dígitos (ISO que acepta Date).
+ */
+export function parseTs(v: string): Date {
+  const iso = v
+    .trim()
+    .replace(' ', 'T')
+    .replace(/(\.\d{3})\d+/, '$1')
+    .replace(/(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/, '$1$2:00');
+  return new Date(iso);
+}
+
 /** Fecha "YYYY-MM-DD" o ISO → dd/mm/aaaa. Las fechas puras no se desplazan por zona horaria. */
 export function formatDate(v: string | null | undefined): string {
   if (!v) return '—';
   const pure = /^\d{4}-\d{2}-\d{2}$/.test(v);
-  const d = new Date(pure ? `${v}T00:00:00Z` : v.replace(' ', 'T'));
+  const d = pure ? new Date(`${v}T00:00:00Z`) : parseTs(v);
   if (Number.isNaN(d.getTime())) return v;
   return pure ? dateFmt.format(d) : dateFmt.format(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())));
 }
 
 export function formatDateTime(v: string | null | undefined): string {
   if (!v) return '—';
-  const d = new Date(v.replace(' ', 'T'));
+  const d = parseTs(v);
   return Number.isNaN(d.getTime()) ? v : dateTimeFmt.format(d);
 }
 

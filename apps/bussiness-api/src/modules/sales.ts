@@ -48,37 +48,74 @@ defineRoute(salesRouter, P, { method: 'get', path: '/sales/orders/:id', permissi
   tx(req, async (t) => present(await loadOrder(t, params.id))),
 );
 
+type OrderBody = z.infer<typeof SalesOrderInput>;
+
+/** Valida cliente/bodega/productos y calcula líneas y totales en el servidor (BR-SALES-004). */
+async function computeOrder(t: Tx, body: OrderBody) {
+  const c = await t.execute(sql`SELECT id, kind FROM third_parties WHERE id = ${body.customerId}`);
+  if (!c.rowCount) throw notFound('Cliente');
+  if (c.rows[0].kind === 'supplier') throw badRequest('El tercero es solo proveedor');
+  const w = await t.execute(sql`SELECT id FROM warehouses WHERE id = ${body.warehouseId}`);
+  if (!w.rowCount) throw notFound('Bodega');
+
+  const lines = [];
+  for (const l of body.lines) {
+    const p = await t.execute(sql`SELECT id, unit_price, tax_rate FROM products WHERE id = ${l.productId}`);
+    if (!p.rowCount) throw notFound(`Producto ${l.productId}`);
+    const price = l.unitPrice ?? n(p.rows[0].unit_price);
+    const rate = n(p.rows[0].tax_rate);
+    lines.push({ ...l, unitPrice: price, taxRate: rate, ...calcLine(l.quantity, price, rate) });
+  }
+  const subtotal = round2(lines.reduce((a, l) => a + l.subtotal, 0));
+  const tax = round2(lines.reduce((a, l) => a + l.tax, 0));
+  return { lines, subtotal, tax, total: round2(subtotal + tax) };
+}
+
+async function insertLines(t: Tx, ctx: RequestContext, orderId: string, lines: Awaited<ReturnType<typeof computeOrder>>['lines']) {
+  for (const l of lines) {
+    await t.execute(sql`
+      INSERT INTO sales_order_lines (tenant_id, company_id, order_id, product_id, quantity, unit_price, tax_rate, line_subtotal, line_tax)
+      VALUES (${ctx.tenantId}, ${ctx.companyId}, ${orderId}, ${l.productId}, ${l.quantity}, ${l.unitPrice}, ${l.taxRate}, ${l.subtotal}, ${l.tax})`);
+  }
+}
+
 defineRoute(salesRouter, P, { method: 'post', path: '/sales/orders', permission: 'sales:order:write', module: 'sales', tag: 'Ventas', summary: 'Crear pedido en borrador', body: SalesOrderInput }, async ({ req, body }) =>
   tx(req, async (t) => {
-    const c = await t.execute(sql`SELECT id, kind FROM third_parties WHERE id = ${body.customerId}`);
-    if (!c.rowCount) throw notFound('Cliente');
-    if (c.rows[0].kind === 'supplier') throw badRequest('El tercero es solo proveedor');
-    const w = await t.execute(sql`SELECT id FROM warehouses WHERE id = ${body.warehouseId}`);
-    if (!w.rowCount) throw notFound('Bodega');
-
-    const computed = [];
-    for (const l of body.lines) {
-      const p = await t.execute(sql`SELECT id, unit_price, tax_rate FROM products WHERE id = ${l.productId}`);
-      if (!p.rowCount) throw notFound(`Producto ${l.productId}`);
-      const price = l.unitPrice ?? n(p.rows[0].unit_price);
-      const rate = n(p.rows[0].tax_rate);
-      computed.push({ ...l, unitPrice: price, taxRate: rate, ...calcLine(l.quantity, price, rate) });
-    }
-    const subtotal = round2(computed.reduce((a, l) => a + l.subtotal, 0));
-    const tax = round2(computed.reduce((a, l) => a + l.tax, 0));
+    const { lines, subtotal, tax, total } = await computeOrder(t, body);
     const o = await t.execute(sql`
       INSERT INTO sales_orders (tenant_id, company_id, customer_id, warehouse_id, notes, subtotal, tax, total, created_by)
-      VALUES (${req.ctx.tenantId}, ${req.ctx.companyId}, ${body.customerId}, ${body.warehouseId}, ${body.notes ?? null}, ${subtotal}, ${tax}, ${round2(subtotal + tax)}, ${req.ctx.userId})
+      VALUES (${req.ctx.tenantId}, ${req.ctx.companyId}, ${body.customerId}, ${body.warehouseId}, ${body.notes ?? null}, ${subtotal}, ${tax}, ${total}, ${req.ctx.userId})
       RETURNING id`);
     const id = o.rows[0].id as string;
-    for (const l of computed) {
-      await t.execute(sql`
-        INSERT INTO sales_order_lines (tenant_id, company_id, order_id, product_id, quantity, unit_price, tax_rate, line_subtotal, line_tax)
-        VALUES (${req.ctx.tenantId}, ${req.ctx.companyId}, ${id}, ${l.productId}, ${l.quantity}, ${l.unitPrice}, ${l.taxRate}, ${l.subtotal}, ${l.tax})`);
-    }
+    await insertLines(t, req.ctx, id, lines);
     const order = present(await loadOrder(t, id));
-    await audit(t, req.ctx, 'create', 'sales_order', id, null, { subtotal, tax, lines: computed.length });
+    await audit(t, req.ctx, 'create', 'sales_order', id, null, { subtotal, tax, lines: lines.length });
     return order;
+  }),
+);
+
+// BR-SALES-006: solo un borrador es editable; las líneas se reemplazan y los totales se recalculan en el servidor.
+defineRoute(salesRouter, P, { method: 'patch', path: '/sales/orders/:id', permission: 'sales:order:write', module: 'sales', tag: 'Ventas', summary: 'Editar pedido en borrador', body: SalesOrderInput }, async ({ req, params, body }) =>
+  tx(req, async (t) => {
+    const prev = await loadOrder(t, params.id, true);
+    if (prev.status !== 'draft') throw conflict('invalid_state', `Solo se puede editar un pedido en borrador (estado actual: "${prev.status}")`);
+    const { lines, subtotal, tax, total } = await computeOrder(t, body);
+    await t.execute(sql`
+      UPDATE sales_orders SET customer_id = ${body.customerId}, warehouse_id = ${body.warehouseId}, notes = ${body.notes ?? null},
+        subtotal = ${subtotal}, tax = ${tax}, total = ${total}
+      WHERE id = ${params.id}`);
+    await t.execute(sql`DELETE FROM sales_order_lines WHERE order_id = ${params.id}`);
+    await insertLines(t, req.ctx, params.id, lines);
+    await audit(t, req.ctx, 'update', 'sales_order', params.id,
+      {
+        customerId: prev.customer_id, warehouseId: prev.warehouse_id, notes: prev.notes ?? null, total: n(prev.total),
+        lines: prev.lines.map((l) => ({ productId: l.product_id, quantity: n(l.quantity), unitPrice: n(l.unit_price) })),
+      },
+      {
+        customerId: body.customerId, warehouseId: body.warehouseId, notes: body.notes ?? null, total,
+        lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity, unitPrice: l.unitPrice })),
+      });
+    return present(await loadOrder(t, params.id));
   }),
 );
 

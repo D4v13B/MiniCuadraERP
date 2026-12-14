@@ -161,6 +161,62 @@ describe('Ventas y facturación (SALES)', () => {
     const r = await vendedor.post(`/api/v1/sales/orders/${o2.body.id}/cancel`);
     expect(r.status).toBe(409);
   });
+
+  it('AC-SALES-007 edición de borrador: reemplaza líneas, recalcula, audita y bloquea otros estados', async () => {
+    const a = await newProduct(100, 50, 0);
+    const b = await newProduct(20, 10, 0);
+    const c = await customer();
+    const o = await vendedor.post('/api/v1/sales/orders', { customerId: c.id, warehouseId: SEED.warehouseA, lines: [{ productId: a.id, quantity: 1 }] });
+    expect(o.body.total).toBe(107);
+
+    // El total enviado por el cliente se ignora: lo calcula el servidor (BR-SALES-006)
+    const e = await vendedor.patch(`/api/v1/sales/orders/${o.body.id}`, {
+      customerId: c.id, warehouseId: SEED.warehouseA, notes: 'Editado',
+      lines: [{ productId: a.id, quantity: 2 }, { productId: b.id, quantity: 3, unitPrice: 15 }], total: 1,
+    });
+    expect(e.status).toBe(200);
+    expect(e.body.status).toBe('draft');
+    expect(e.body.notes).toBe('Editado');
+    expect(e.body.lines).toHaveLength(2);
+    expect(e.body.subtotal).toBe(245);
+    expect(e.body.tax).toBe(17.15);
+    expect(e.body.total).toBe(262.15);
+
+    const audit = await admin.get('/api/v1/audit-log?entity=sales_order&limit=20');
+    const row = audit.body.data.find((x: { action: string; entityId?: string; entity_id?: string }) => x.action === 'update' && (x.entityId ?? x.entity_id) === o.body.id);
+    expect(row).toBeTruthy();
+    expect(row.before.total).toBe(107);
+    expect(row.after.total).toBe(262.15);
+    expect(row.after.notes).toBe('Editado');
+    expect(row.after.lines).toEqual([{ productId: a.id, quantity: 2, unitPrice: 100 }, { productId: b.id, quantity: 3, unitPrice: 15 }]);
+    expect(row.before.lines).toEqual([{ productId: a.id, quantity: 1, unitPrice: 100 }]);
+
+    // Otra empresa: RLS → 404
+    const otra = await as('vendedor.b@demo.pa', SEED.companyB);
+    const x = await otra.patch(`/api/v1/sales/orders/${o.body.id}`, { customerId: c.id, warehouseId: SEED.warehouseA, lines: [{ productId: a.id, quantity: 1 }] });
+    expect(x.status).toBe(404);
+
+    // Confirmado y cancelado: 409
+    const body = { customerId: c.id, warehouseId: SEED.warehouseA, lines: [{ productId: a.id, quantity: 1 }] };
+    await vendedor.post(`/api/v1/sales/orders/${o.body.id}/confirm`);
+    const r1 = await vendedor.patch(`/api/v1/sales/orders/${o.body.id}`, body);
+    expect(r1.status).toBe(409);
+    expect(r1.body.code).toBe('invalid_state');
+    await vendedor.post(`/api/v1/sales/orders/${o.body.id}/cancel`);
+    expect((await vendedor.patch(`/api/v1/sales/orders/${o.body.id}`, body)).status).toBe(409);
+    expect((await vendedor.get(`/api/v1/sales/orders/${o.body.id}`)).body.total).toBe(262.15);
+
+    // Facturado: 409
+    const s = await newProduct(10, 5, 5);
+    const fb = { customerId: c.id, warehouseId: SEED.warehouseA, lines: [{ productId: s.id, quantity: 1 }] };
+    const f = await vendedor.post('/api/v1/sales/orders', fb);
+    await vendedor.post(`/api/v1/sales/orders/${f.body.id}/confirm`);
+    expect((await vendedor.post(`/api/v1/sales/orders/${f.body.id}/invoice`)).status).toBe(201);
+    expect((await vendedor.get(`/api/v1/sales/orders/${f.body.id}`)).body.status).toBe('invoiced');
+    const r3 = await vendedor.patch(`/api/v1/sales/orders/${f.body.id}`, fb);
+    expect(r3.status).toBe(409);
+    expect(r3.body.code).toBe('invalid_state');
+  });
 });
 
 describe('Contabilidad (ACC)', () => {

@@ -38,6 +38,7 @@
 |---|---|---|---|
 | GET | `/sales/orders` · `/sales/orders/:id` | `sales:order:read` | |
 | POST | `/sales/orders` | `sales:order:write` | `{customerId, warehouseId, lines:[{productId, quantity, unitPrice?}]}` |
+| PATCH | `/sales/orders/:id` | `sales:order:write` | Mismo body que POST; solo `draft` (BR-SALES-006), si no 409 |
 | POST | `/sales/orders/:id/confirm` · `/cancel` | `sales:order:write` | BR-SALES-001 |
 | POST | `/sales/orders/:id/invoice` | `sales:invoice:create` | BR-SALES-002/003 → factura + asientos |
 | GET | `/invoices` · `/invoices/:id` | `sales:invoice:read` | |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatMoney, toNumber } from './format';
+import { formatDate, formatDateTime, formatMoney, parseTs, toNumber } from './format';
 
 const reference = new Intl.NumberFormat('es-PA', { style: 'currency', currency: 'USD' });
 
@@ -50,5 +50,24 @@ describe('formatDate', () => {
   });
   it('devuelve un guion para valores vacíos', () => {
     expect(formatDate(null)).toBe('—');
+  });
+});
+
+describe('parseTs / formatDateTime con timestamps de Postgres', () => {
+  const pg = '2026-12-14 14:20:19.68664+00';
+  it('parsea offset "+00" y microsegundos', () => {
+    expect(parseTs(pg).toISOString()).toBe('2026-12-14T14:20:19.686Z');
+    expect(parseTs('2026-12-14 09:20:19-05').toISOString()).toBe('2026-12-14T14:20:19.000Z');
+  });
+  it('no confunde el día de una fecha pura con un offset', () => {
+    expect(Number.isNaN(parseTs('2026-12-14').getTime())).toBe(false);
+    expect(formatDateTime('2026-12-14')).toMatch(/2026/);
+  });
+  it('formatDateTime ya no devuelve el texto crudo', () => {
+    expect(formatDateTime(pg)).not.toBe(pg);
+    expect(formatDateTime(pg)).toMatch(/2026/);
+  });
+  it('formatDate acepta el mismo formato', () => {
+    expect(formatDate(pg)).not.toBe(pg);
   });
 });
